@@ -1,0 +1,53 @@
+name: Release
+
+# Pushing a version tag such as v0.1.0 builds the programs and creates a draft
+# release with them. A draft is visible only to the repository's owner until it
+# is published on GitHub, so it can be checked first.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # v6.0.3 or later is needed: this repository uses SHA-256 object IDs.
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version in Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          test "v$version" = "$GITHUB_REF_NAME" || {
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Prepare the build image
+        run: docker build -t m68-build docker
+      - name: Test, build and list licences
+        run: |
+          docker run --rm -v "$PWD:/src" m68-build sh -c '
+            cargo test --lib --locked &&
+            cargo build --release --locked --target x86_64-pc-windows-gnu &&
+            mkdir -p dist &&
+            cp /target/x86_64-pc-windows-gnu/release/openm68.exe /target/x86_64-pc-windows-gnu/release/m68ctl.exe dist/ &&
+            sh tools/licences/make-notices.sh'
+      - name: Package
+        run: |
+          name="openm68-$VERSION-windows-x64"
+          mkdir -p "release/$name"
+          cp dist/openm68.exe dist/m68ctl.exe dist/THIRD-PARTY-LICENSES.txt LICENSE "release/$name/"
+          cd release
+          zip -r -9 "$name.zip" "$name"
+          sha256sum "$name.zip" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "OpenM68 $VERSION" \
+            --notes-file docs/release-notes.md \
+            release/*.zip release/SHA256SUMS.txt

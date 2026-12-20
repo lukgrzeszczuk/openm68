@@ -31,6 +31,14 @@ about 5 MB more while the settings window is open.
 - Tested with one M68 Pro on firmware 1.10. The M64 Pro probably works too, but is untested.
 - Windows may warn that the program is from an unknown publisher, because it is not signed.
 
+## Download
+
+Get the zip from the [Releases page](https://github.com/lukgrzeszczuk/openm68/releases),
+unzip it into a folder of your choice and run `openm68.exe`. There is nothing to install.
+Windows SmartScreen may warn about an unknown publisher: choose **More info**, then
+**Run anyway**. To hear about new versions, use **Watch → Custom → Releases** on GitHub;
+the app does not check for updates itself.
+
 ## Using it
 
 Run `openm68.exe`. It opens the settings window and adds an icon to the notification area.
@@ -50,6 +58,10 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
 `-ExecutionPolicy Bypass` is only needed if your PowerShell blocks scripts, and applies only to
 that one run. The programs are put in `dist\`. The build cross-compiles from Linux with Rust and
 MinGW, and `-Test` runs the unit tests, which use a simulated mouse.
+
+`tools\licences\Make-Notices.ps1` writes `dist\THIRD-PARTY-LICENSES.txt`, the licences of
+every library built into the programs. Releases are built on GitHub when a version tag is
+pushed; see "Releases and updates" in [docs/plan.md](docs/plan.md).
 
 ## Project layout
 
@@ -73,4 +85,5 @@ change back. Please open an issue if something behaves unexpectedly.
 
 OpenM68 is available under the [MIT licence](LICENSE). The settings window uses
 [Slint](https://slint.dev) under its Royalty-free Licence, which asks for the credit shown on
-the App page.
+the App page. Each release includes `THIRD-PARTY-LICENSES.txt` with the licences of all
+the libraries built into the programs.

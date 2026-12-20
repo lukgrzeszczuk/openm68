@@ -1,0 +1,24 @@
+# Settings for cargo-about, which lists the licences of the libraries built into
+# the Windows programs. Run tools/licences/Make-Notices.ps1 to use it.
+targets = ["x86_64-pc-windows-gnu"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Licences the release may contain. Anything else stops the build, so a new
+# dependency with an unexpected licence is noticed before it is shipped.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "BSL-1.0",
+    "CC0-1.0",
+    "MPL-2.0",
+    "LicenseRef-Slint-Royalty-free-2.0",
+]
+

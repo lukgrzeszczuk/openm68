@@ -69,9 +69,12 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 - [x] Firmware version (battery level left out, see above)
 - [x] Automatic backup before the first change, plus restore
 - [x] Tray icon, with Start with Windows, checked by the user 2026-12-20
-- [ ] Check at 125% and 150% scaling, and with a screen reader
+- [x] Check at 125% and 150% scaling, and with a screen reader (2026-12-20, using Slint's
+      scale factor and Windows UI Automation). Every control has a spoken name, and Tab
+      reaches them all. Slint does not report radio buttons and switches as focusable to
+      screen readers; that is a Slint limitation.
 - [x] Publish the repository on GitHub (2026-12-20)
-- [ ] Decide how releases and updates work (see "Open decision: releases and updates" below)
+- [x] Decide how releases work for version 1 (see "Releases and updates" below)
 - [ ] First release on GitHub, with third-party licence notices
 
 ### 4. App version 2: PC features
@@ -82,7 +85,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 ### 5. App version 3: polish
 
-- [ ] Installer and update checks, as decided under "Open decision: releases and updates"
+- [ ] Update checks, code signing and perhaps an installer (see "Releases and updates")
 - [ ] M64 Pro support, if someone with that mouse can test it
 
 ## Safety rules
@@ -99,7 +102,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 | Topic | Choice |
 |---|---|
 | App | Rust, with a small tray program and a separate settings window, to stay light |
-| Window | Slint; its free licence asks for a visible credit (recheck before publishing) |
+| Window | Slint, under its Royalty-free Licence 2.0, which asks for the AboutSlint credit on an About screen (on the App page) |
 | Builds | Docker, so no developer tools are needed on Windows |
 | Licence | MIT |
 
@@ -113,21 +116,34 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 Some games may object to remapping or macros with either option. This must be decided
 before phase 4; it does not hold up earlier phases.
 
-## Open decision: releases and updates
+## Releases and updates
 
-Needed before the first release. Questions to answer:
+### Decided for version 1 (2026-12-20)
 
 - **Version numbers.** One version for the app and `m68ctl`, taken from `Cargo.toml`,
-  with a matching `vX.Y.Z` git tag. What counts as a new major version?
-- **How a release is built.** Probably a workflow that runs when a version tag is
-  pushed: it builds both programs, adds checksums and third-party licence notices,
-  and creates the GitHub Release. Built on GitHub, not on a PC, so anyone can see
-  how each download was made.
-- **What people download.** A zip with the two programs, an installer, or both.
-  Later, a winget listing.
+  with a matching `vX.Y.Z` git tag. Until 1.0, the middle number goes up for new
+  features and the last for fixes.
+- **How a release is built.** Pushing a version tag runs
+  `.github/workflows/release.yml`. It checks that the tag matches `Cargo.toml`, runs the
+  tests, builds both programs on GitHub, lists the third-party licences
+  (`tools/licences/`), and creates a **draft** release with a zip and `SHA256SUMS.txt`.
+  The draft is checked and then published by hand on GitHub. The release text comes
+  from `docs/release-notes.md`, updated for each release.
+- **What people download.** A zip with the two programs, `LICENSE` and
+  `THIRD-PARTY-LICENSES.txt`. No installer.
+- **Code signing.** None yet; the README and release notes explain the SmartScreen
+  warning.
+- **Updates.** No check in the app. People can use GitHub "Watch → Custom → Releases".
+
+To release: update the version in `Cargo.toml` (and `Cargo.lock` with a build),
+update `docs/release-notes.md`, commit, then push a tag such as `v0.2.0`.
+
+### Still open, for later versions
+
 - **Code signing.** Unsigned programs trigger Windows SmartScreen warnings. Options
   to check: free signing for open-source projects (for example SignPath), or a
   paid certificate.
+- **Installer or winget listing.**
 - **How users learn about updates.** Options:
 
   | Option | Advantage | Drawback |
