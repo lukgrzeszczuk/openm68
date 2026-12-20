@@ -11,7 +11,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # v6.0.3 or later is needed: this repository uses SHA-256 object IDs.
+      - uses: actions/checkout@v7
       - name: Prepare the build image
         run: docker build -t m68-build docker
       - name: Test and build
@@ -21,7 +22,7 @@ jobs:
             cargo build --release --locked --target x86_64-pc-windows-gnu &&
             mkdir -p dist &&
             cp /target/x86_64-pc-windows-gnu/release/openm68.exe /target/x86_64-pc-windows-gnu/release/m68ctl.exe dist/'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: openm68-windows
           path: dist/*.exe
