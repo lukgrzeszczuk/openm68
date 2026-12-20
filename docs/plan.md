@@ -75,7 +75,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
       screen readers; that is a Slint limitation.
 - [x] Publish the repository on GitHub (2026-12-20)
 - [x] Decide how releases work for version 1 (see "Releases and updates" below)
-- [ ] First release on GitHub, with third-party licence notices
+- [x] First release on GitHub, with third-party licence notices (v0.1.0, 2026-12-20)
 
 ### 4. App version 2: PC features
 
