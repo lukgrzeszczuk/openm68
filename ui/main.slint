@@ -212,6 +212,7 @@ export component MainWindow inherits Window {
                         note: "Reports per second (Hz)";
                         for hz in rates: Segment {
                             text: hz;
+                            spoken-text: hz + " Hz";
                             checked: hz == rate;
                             activated => { root.set-rate(hz); }
                         }
@@ -319,6 +320,7 @@ export component MainWindow inherits Window {
                         title: "Theme";
                         for name[i] in ["Windows", "Light", "Dark"]: Segment {
                             text: name;
+                            spoken-text: name + " theme";
                             checked: Theme.choice == i;
                             activated => { root.choose-theme(i); }
                         }

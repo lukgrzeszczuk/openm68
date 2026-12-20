@@ -199,6 +199,8 @@ component RadioDot inherits Rectangle {
 export component Segment inherits Pressable {
     in property <bool> checked;
     in property <string> text;
+    // What screen readers say, when the visible text needs a unit or more context.
+    in property <string> spoken-text: text;
     height: 32px;
     width: caption.preferred-width + 42px;
     horizontal-stretch: 0;
@@ -207,7 +209,7 @@ export component Segment inherits Pressable {
     border-color: checked ? Theme.accent : Theme.border;
     background: checked ? Theme.selected : self.hover ? Theme.hover : Theme.card;
     accessible-role: radio-button;
-    accessible-label: text;
+    accessible-label: spoken-text;
     accessible-checkable: true;
     accessible-checked: checked;
     accessible-action-default => { self.activated(); }
