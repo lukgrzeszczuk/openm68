@@ -27,7 +27,7 @@ Protocol details and test results are in [protocol.md](protocol.md).
 | Mouse | Scroll acceleration | Tested over cable |
 | Mouse | Battery level | Can be read, but looks wrong on firmware 1.10 (1-2%) |
 | Mouse | Two unidentified on/off settings | Commands found, purpose unknown |
-| Mouse | Saved button remapping | Doubtful: storage exists, no code found that uses it |
+| Mouse | Saved button remapping | Not implemented in firmware 1.17: the entries are stored and saved, but no code uses them |
 | Mouse | Debounce and lift-off | No command found |
 | PC | Button remapping | Feasible, also over wireless |
 | PC | Macros | Feasible, also over wireless |
@@ -58,7 +58,9 @@ Change each one, read it back, and restore the original value.
 - [x] Settings survive unplugging, switching to wireless and a power cycle (active DPI stage)
 - [ ] Battery reading compared with the mouse's own indicator
 - [ ] Identify the two unknown on/off settings
-- [ ] Find out whether saved button entries do anything (reads only, until understood)
+- [x] Find out whether saved button entries do anything (2026-12-20). Firmware 1.17 stores
+      and saves them, but no code uses them, and the test mouse returns zeros. Details in
+      `protocol.md`, "Button entries". Remapping must therefore be done on the PC.
 
 ### 3. App version 1: mouse settings
 
@@ -115,6 +117,9 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 Some games may object to remapping or macros with either option. This must be decided
 before phase 4; it does not hold up earlier phases.
+
+Doing it on the mouse instead is not an option: the firmware does not act on its stored
+button entries (see `protocol.md`, "Button entries").
 
 ## Releases and updates
 

@@ -34,7 +34,7 @@ Offsets are within the 64-byte report.
 | `07` | Sensor option, exact meaning unknown | 0/1 at 1 |
 | `08` | Scroll acceleration | 0/1 at 1 |
 | `09` | Unknown on/off option | 0/1 at 1 |
-| `0D` | Stored button entries | request: index, count (max 4); reply: 8 bytes each from 1 |
+| `0D` | Stored button entries (see below) | request: index at 1, count at 2 (1-3); reply: 8 bytes each from 1 |
 | `0F` | Battery percentage | 1 |
 
 ## Write commands (mouse firmware)
@@ -47,7 +47,7 @@ Offsets are within the 64-byte report.
 | `27` | Sensor option (see `07`) | 0/1 |
 | `28` | Scroll acceleration | 0/1 |
 | `29` | Unknown option (see `09`) | 0/1 |
-| `2A` | Stored button entries | index, count (max 4), 8 bytes each |
+| `2A` | Stored button entries (see below) | index at 1, count at 2 (1-3), 8 bytes each from 3 |
 
 Settings are saved to flash after a short delay. The firmware does **not**
 validate these values properly, so software must:
@@ -55,7 +55,7 @@ validate these values properly, so software must:
 - allow only 125, 250, 500, 1000, 2000, 4000 and 8000 Hz
 - never send a DPI count of 0 (later used as a divisor)
 - keep DPI within the sensor's range (26000 maximum)
-- keep button index + count at or below 9; beyond that overwrites other memory
+- keep button index + count at or below 9 (and count at 1-3); beyond that overwrites other memory
 
 ## Receiver (from static analysis)
 
@@ -84,11 +84,35 @@ so an older build could in theory differ.
 | `25` | Appears to reset or restart; not understood |
 | `20`, `DF`, `F1`-`F6` on the receiver | Update, flash access or not understood |
 
-## Open questions
+## Button entries
 
-- **Button entries:** there are 9 entries of 8 bytes, zero by default. The format is
-  unknown, and no firmware code that acts on them has been found. Onboard remapping
-  may not work at all.
+Static analysis of firmware 1.17, done 2026-12-20:
+
+- Both commands go through one function (`0x47e4`) that copies to or from 9 entries of
+  8 bytes. They sit at offset `0x3f + 8 × index` in the settings block at `0x200005e0`.
+  The count is capped at 3, but the index is not checked, so index + count must stay at
+  or below 9.
+- The defaults clear two flag bits in byte 0 and bytes 2-7 of each entry. Byte 1 is
+  not set, so the meaning of the fields is unknown.
+- When a `2A` write reaches the last entry (index + count > 8), the firmware posts
+  event 11, "save settings". That event's handler (`0xb182`) writes the whole 140-byte
+  settings block to flash at `0x5a000`. Writing the entries in three groups (0-2, 3-5,
+  6-8) therefore ends with a save.
+- **No other code reads the entries.** The only code that touches them is the copy
+  function, the defaults and the save, so storing an entry would change nothing.
+  **Onboard button remapping is not implemented in firmware 1.17.** The entries look
+  like storage reserved for Cherry's own software.
+- The mouse and the receiver both declare keyboard (report IDs 2 and 3) and
+  consumer-control HID collections, and Windows lists them. Nothing found so far
+  connects these to the button entries.
+
+On the test mouse (firmware 1.10), `0D` returns all zeros for all 9 entries. That
+matches the defaults, or the command may be missing in that version: the two cannot be told apart.
+
+Remapping therefore has to happen on the PC (see "Open decision: how button remapping
+works" in `plan.md`).
+
+## Open questions
 - **Debounce** (stored values 8, 11, 14, 17) and the **sensor mode/lift-off field** are
   saved on the mouse, but no USB command to change them was found.
 
@@ -112,3 +136,4 @@ so an older build could in theory differ.
 | 2026-12-20 | Mouse `046A:0335` | `0F` | 2 after that wireless use and power cycle, so the value is probably not a true percentage on firmware 1.10 |
 | 2026-12-20 | Receiver `046A:0331`, mouse off cable | `04`, `06`, `40 00 06` | only `<command> 01`, no settings data |
 | 2026-12-20 | Receiver `046A:0331`, mouse off cable | `22 04`, `40 00 22 04` | only `<command> 01`; user reported no change in pointer speed |
+| 2026-12-20 | Mouse `046A:0335` | `0D 00 03`, `0D 03 03`, `0D 06 03` | all 9 entries `00 00 00 00 00 00 00 00` (`tools/probe/Read-Buttons.ps1`) |
