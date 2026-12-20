@@ -80,6 +80,14 @@ Cherry built a wireless settings path that the 8K receiver simply does not expos
 Showing the last battery level read over the cable is not useful: the mouse is charging
 whenever the cable is in.
 
+## Result of step 1 (2026-12-20)
+
+Receiver updated to USB chip 1.07 / radio chip 1.02 and mouse to 1.17 with Cherry's
+updaters. Settings were kept. Over the cable, `0F` now reports 97%, a believable value
+(1.10 reported 1-2%), so OpenM68 can show the battery level while the cable is connected.
+The mouse stores 2000, 4000 and 8000 Hz. Wireless settings remain impossible with the 8K
+receiver, as the analysis predicted.
+
 ## Recommendation
 
 1. **Now:** update the mouse (and receiver, as Cherry instructs) to the latest official

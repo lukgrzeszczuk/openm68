@@ -12,25 +12,26 @@ Protocol details and test results are in [protocol.md](protocol.md).
 
 - Version, DPI stages, polling rate, scroll acceleration and battery can be read over the cable.
 - The active DPI stage, DPI values, polling rate and scroll acceleration can be changed over the cable.
-- The receiver firmware has no path for passing settings to the mouse, so on-mouse
-  settings need the cable.
-- The test mouse runs firmware 1.10. The firmware studied is 1.17, so each command must
-  be tested before the app uses it.
+- The 8K receiver gives the PC no path to the mouse, so on-mouse settings and the battery
+  level need the cable (see [wireless-research.md](wireless-research.md)).
+- The test mouse and receiver were updated to Cherry's latest firmware on 2026-12-20
+  (mouse 1.17, receiver 1.07/1.02), the version the analysis is based on.
 - Version 0.1.0 is released (2026-12-20).
 
 ## Next steps (agreed 2026-12-20)
 
-1. **Wireless research.** Long term, needing the cable for settings is a real drawback,
-   and the battery level is essential. Find out whether settings and the battery level can
-   work through the receiver, for example with newer official firmware, receiver commands
-   not yet understood, or custom receiver firmware. Results go in
-   [wireless-research.md](wireless-research.md).
-2. **Polling rates above 1000 Hz.** Set 2000, 4000 and 8000 Hz over the cable, read them
-   back, then measure the real report rate over wireless with a small tool that counts
-   the mouse's movement reports. If they work, offer them in the app.
-3. **The two unknown settings (`07` and `09`).** Change each once over the cable, observe,
+1. **Wireless research** (done 2026-12-20, see [wireless-research.md](wireless-research.md)).
+   The mouse accepts settings over the radio, but the 8K receiver does not pass them on, and
+   its radio firmware is signed. Still to do: ask Cherry support about forwarding in the 8K
+   receiver and whether a 4K receiver is sold; if one is, support it.
+2. **Battery level in the app.** Reliable on firmware 1.17 (97% read over the cable). Show it
+   while the cable is connected, and say that the app needs firmware 1.17 or later for it.
+3. **Polling rates above 1000 Hz.** The mouse stores 2000, 4000 and 8000 Hz (tested over the
+   cable). Still to do: measure the real report rate over wireless with a small tool that
+   counts the mouse's movement reports, then offer the rates in the app.
+4. **The two unknown settings (`07` and `09`).** Change each once over the cable, observe,
    and restore. Add any that are useful to the app.
-4. **Version 2: remapping and macros on the PC.** The mouse cannot do this itself (see
+5. **Version 2: remapping and macros on the PC.** The mouse cannot do this itself (see
    `protocol.md`, "Button entries"), so first decide between a mouse hook and a driver.
 
 ## Features
@@ -39,9 +40,9 @@ Protocol details and test results are in [protocol.md](protocol.md).
 |---|---|---|
 | Mouse | Choose the active DPI stage | Tested over cable |
 | Mouse | Edit DPI stages, with separate X and Y | Tested over cable; separate X and Y are stored, their effect on movement is unchecked |
-| Mouse | Polling rate, 125-8000 Hz | Tested over cable at 500 and 1000 Hz |
+| Mouse | Polling rate, 125-8000 Hz | Tested over cable at 500 and 1000 Hz; 2000-8000 Hz are stored, real wireless rate unmeasured |
 | Mouse | Scroll acceleration | Tested over cable |
-| Mouse | Battery level | Can be read, but looks wrong on firmware 1.10 (1-2%) |
+| Mouse | Battery level | Over the cable only; wrong on firmware 1.10 (1-2%), believable on 1.17 (97%) |
 | Mouse | Two unidentified on/off settings | Commands found, purpose unknown |
 | Mouse | Saved button remapping | Not implemented in firmware 1.17: the entries are stored and saved, but no code uses them |
 | Mouse | Debounce and lift-off | No command found |

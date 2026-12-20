@@ -3,9 +3,10 @@
 Derived from static analysis of mouse firmware 1.17, receiver firmware 1.02 and
 Cherry's updaters. Firmware and updater binaries are Cherry's and are not included here.
 
-**Status:** over cable, reads `02`, `04`, `06`, `08` and `0F` and writes `21`, `22`, `26` and `28` work on the
-mouse (`26` was tried only with 500 and 1000 Hz). No other write has been tested. The test mouse runs firmware 1.10, while the
-analysis is of 1.17, so commands not listed here as tested may differ.
+**Status:** over cable, reads `02`, `04`, `06`, `08`, `0D` and `0F` and writes `21`, `22`, `26` and `28` work on the
+mouse. `26` stores 500-8000 Hz; the real rate above 1000 Hz over wireless is not yet measured. No other write has been
+tested. The test mouse was updated from firmware 1.10 to 1.17 on 2026-12-20 (with Cherry's updater), so it now
+matches the analysed version.
 
 ## Transport
 
@@ -140,3 +141,8 @@ works" in `plan.md`).
 | 2026-12-20 | Receiver `046A:0331`, mouse off cable | `04`, `06`, `40 00 06` | only `<command> 01`, no settings data |
 | 2026-12-20 | Receiver `046A:0331`, mouse off cable | `22 04`, `40 00 22 04` | only `<command> 01`; user reported no change in pointer speed |
 | 2026-12-20 | Mouse `046A:0335` | `0D 00 03`, `0D 03 03`, `0D 06 03` | all 9 entries `00 00 00 00 00 00 00 00` (`tools/probe/Read-Buttons.ps1`) |
+| 2026-12-20 | Receiver `046A:0331` | `F0` | `F0 01 00 05 00 00 00 00`: USB chip 1.05, radio chip version not reported |
+| 2026-12-20 | Receiver | Cherry's receiver updater (ver 1.07.02) | "Upgrade completed"; `F0` then `F0 01 00 07 66 00 00 00`: USB chip 1.07, radio chip 102 (1.02) |
+| 2026-12-20 | Mouse `046A:0335` | Cherry's mouse updater (1.10 → 1.17) | "Update completed"; `02` reports 1.17; DPI stages, active stage, 500 Hz and scroll acceleration kept |
+| 2026-12-20 | Mouse, firmware 1.17 | `0F` | 97 (`0F 61`), twice; plausible after hours on the cable, unlike 1-2 on 1.10 |
+| 2026-12-20 | Mouse, firmware 1.17 | `26` with 2000, 4000, 8000, then 500 Hz | `06` showed each value; restored to 500 |
