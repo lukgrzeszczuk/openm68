@@ -70,7 +70,9 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 - [x] Automatic backup before the first change, plus restore
 - [x] Tray icon, with Start with Windows, checked by the user 2026-12-20
 - [ ] Check at 125% and 150% scaling, and with a screen reader
-- [ ] Publish the repository and first release on GitHub
+- [x] Publish the repository on GitHub (2026-12-20)
+- [ ] Decide how releases and updates work (see "Open decision: releases and updates" below)
+- [ ] First release on GitHub, with third-party licence notices
 
 ### 4. App version 2: PC features
 
@@ -80,7 +82,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 ### 5. App version 3: polish
 
-- [ ] Installer and update checks
+- [ ] Installer and update checks, as decided under "Open decision: releases and updates"
 - [ ] M64 Pro support, if someone with that mouse can test it
 
 ## Safety rules
@@ -110,3 +112,32 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 Some games may object to remapping or macros with either option. This must be decided
 before phase 4; it does not hold up earlier phases.
+
+## Open decision: releases and updates
+
+Needed before the first release. Questions to answer:
+
+- **Version numbers.** One version for the app and `m68ctl`, taken from `Cargo.toml`,
+  with a matching `vX.Y.Z` git tag. What counts as a new major version?
+- **How a release is built.** Probably a workflow that runs when a version tag is
+  pushed: it builds both programs, adds checksums and third-party licence notices,
+  and creates the GitHub Release. Built on GitHub, not on a PC, so anyone can see
+  how each download was made.
+- **What people download.** A zip with the two programs, an installer, or both.
+  Later, a winget listing.
+- **Code signing.** Unsigned programs trigger Windows SmartScreen warnings. Options
+  to check: free signing for open-source projects (for example SignPath), or a
+  paid certificate.
+- **How users learn about updates.** Options:
+
+  | Option | Advantage | Drawback |
+  |---|---|---|
+  | No check in the app; GitHub "Watch → Releases" only | Lightest, no network use | Most users never hear of updates |
+  | Optional check that only notifies (off until turned on, or asked once) | Light; the user decides | Contacts GitHub, so it must say so clearly |
+  | Automatic download and install | Easiest for users | More code, more risk; needs signing to be trusted |
+
+- **Installing an update.** The tray program must exit before its file can be
+  replaced, and "Start with Windows" points at the program's path, so moving or
+  renaming it breaks that setting.
+- **Compatibility.** Newer versions must keep reading the settings backup
+  (`original-settings.txt`) and other files in the data folder written by older ones.
