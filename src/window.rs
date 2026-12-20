@@ -1,0 +1,438 @@
+//! The settings window. Runs as its own process, so its memory is freed when it closes.
+//! All communication with the mouse happens on one worker thread.
+
+use crate::system;
+use m68::hid::{Connection, Finder, HidLink};
+use m68::mouse::{self, Edit};
+use m68::protocol::{Settings, CABLE_RATES, MAX_DPI, MIN_DPI};
+use m68::{backup, protocol::Stage};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
+use std::time::Duration;
+
+slint::include_modules!();
+
+enum Command {
+    /// Look for the mouse and read it again.
+    Check,
+    Edit(Edit),
+    Undo,
+    Retry,
+    Restore,
+    Dismiss,
+    Stop,
+}
+
+/// A value typed into a DPI field but not saved yet.
+#[derive(Clone)]
+struct Draft {
+    index: usize,
+    axis: i32,
+    text: String,
+}
+
+pub fn run() -> Result<(), slint::PlatformError> {
+    let window = MainWindow::new()?;
+    window.set_stages(ModelRc::new(VecModel::<StageRow>::default()));
+    window.set_app_version(env!("CARGO_PKG_VERSION").into());
+    window.set_autostart(system::autostart_enabled());
+    window.global::<Theme>().set_choice(system::load_theme());
+    show_backup(&window);
+    if let Some((when, settings)) = system::load_last_read() {
+        window.set_last_when(when.into());
+        window.set_last_settings(summary(&settings).into());
+    }
+
+    let (send, receive) = channel();
+    let checking = Arc::new(AtomicBool::new(true));
+    let worker = {
+        let (window, checking) = (window.as_weak(), checking.clone());
+        std::thread::spawn(move || Worker::new(window).run(receive, &checking))
+    };
+    let _ = send.send(Command::Check);
+
+    let draft = Rc::new(RefCell::new(None));
+    connect(&window, &send, &draft);
+
+    // Notices the cable and changes made with the mouse's own button. Only runs while
+    // the window is open.
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), {
+        let send = send.clone();
+        move || {
+            if !checking.swap(true, Ordering::Relaxed) {
+                let _ = send.send(Command::Check);
+            }
+        }
+    });
+
+    window.run()?;
+
+    // Save a valid value that is still being typed, then let pending changes finish.
+    timer.stop();
+    if let Some(edit) = draft.borrow_mut().take().and_then(|d| draft_edit(&window, &d)) {
+        let _ = send.send(Command::Edit(edit));
+    }
+    let _ = send.send(Command::Stop);
+    let _ = worker.join();
+    Ok(())
+}
+
+fn connect(window: &MainWindow, send: &Sender<Command>, draft: &Rc<RefCell<Option<Draft>>>) {
+    // Saves the value being typed, if any, so later actions apply to the right stage.
+    let commit: Rc<dyn Fn()> = Rc::new({
+        let (window, send, draft) = (window.as_weak(), send.clone(), draft.clone());
+        move || {
+            let (Some(d), Some(window)) = (draft.borrow_mut().take(), window.upgrade()) else {
+                return;
+            };
+            match draft_edit(&window, &d) {
+                Some(edit) => {
+                    let _ = send.send(Command::Edit(edit));
+                }
+                None => {
+                    window.set_invalid_axis(d.axis);
+                    window.set_invalid_stage(d.index as i32);
+                }
+            }
+        }
+    });
+    let action = |make: fn(i32) -> Command| {
+        let (send, commit) = (send.clone(), commit.clone());
+        move |value: i32| {
+            commit();
+            let _ = send.send(make(value));
+        }
+    };
+
+    window.on_draft({
+        let (window, draft) = (window.as_weak(), draft.clone());
+        move |index, axis, text| {
+            if let Some(window) = window.upgrade() {
+                window.set_invalid_stage(-1);
+            }
+            *draft.borrow_mut() = Some(Draft { index: index as usize, axis, text: text.into() });
+        }
+    });
+    window.on_commit_draft({
+        let commit = commit.clone();
+        move || commit()
+    });
+    window.on_cancel_draft({
+        let (window, draft) = (window.as_weak(), draft.clone());
+        move || {
+            draft.borrow_mut().take();
+            if let Some(window) = window.upgrade() {
+                window.set_invalid_stage(-1);
+            }
+        }
+    });
+
+    window.on_use_stage(action(|i| Command::Edit(Edit::Use(i as usize))));
+    window.on_remove_stage({
+        let (window, remove) = (window.as_weak(), action(|i| Command::Edit(Edit::RemoveStage(i as usize))));
+        move |index| {
+            remove(index);
+            if let Some(window) = window.upgrade() {
+                window.set_invalid_stage(-1); // the stage numbers are about to shift
+            }
+        }
+    });
+    window.on_set_rate(action(|hz| Command::Edit(Edit::Rate(hz as u16))));
+    let simple = |make: fn(i32) -> Command| {
+        let run = action(make);
+        move || run(0)
+    };
+    window.on_add_stage(simple(|_| Command::Edit(Edit::AddStage)));
+    window.on_undo(simple(|_| Command::Undo));
+    window.on_retry(simple(|_| Command::Retry));
+    window.on_dismiss(simple(|_| Command::Dismiss));
+    window.on_check_again(simple(|_| Command::Check));
+    window.on_restore(simple(|_| Command::Restore));
+    window.on_toggle_acceleration({
+        let (window, run) = (window.as_weak(), action(|on| Command::Edit(Edit::ScrollAcceleration(on != 0))));
+        move || {
+            if let Some(window) = window.upgrade() {
+                run(!window.get_acceleration() as i32);
+            }
+        }
+    });
+    window.on_toggle_separate({
+        let (window, send, commit) = (window.as_weak(), send.clone(), commit.clone());
+        move || {
+            commit();
+            let Some(window) = window.upgrade() else { return };
+            let separate = !window.get_separate();
+            window.set_separate(separate);
+            window.set_invalid_stage(-1);
+            if !separate && window.get_stages().iter().any(|s| s.x != s.y) {
+                let _ = send.send(Command::Edit(Edit::JoinAxes));
+            }
+        }
+    });
+    window.on_choose_theme({
+        let window = window.as_weak();
+        move |choice| {
+            if let Some(window) = window.upgrade() {
+                window.global::<Theme>().set_choice(choice);
+            }
+            system::save_theme(choice);
+        }
+    });
+    window.on_toggle_autostart({
+        let window = window.as_weak();
+        move || {
+            if let Some(window) = window.upgrade() {
+                system::set_autostart(!window.get_autostart());
+                window.set_autostart(system::autostart_enabled());
+            }
+        }
+    });
+}
+
+/// Turns typed text into a change, or `None` if it is not a valid DPI value.
+fn draft_edit(window: &MainWindow, draft: &Draft) -> Option<Edit> {
+    let dpi = draft.text.trim().parse::<u16>().ok()?;
+    if !(MIN_DPI..=MAX_DPI).contains(&dpi) {
+        return None;
+    }
+    let (x, y) = match (window.get_separate(), draft.axis) {
+        (false, _) => (Some(dpi), Some(dpi)),
+        (true, 0) => (Some(dpi), None),
+        (true, _) => (None, Some(dpi)),
+    };
+    Some(Edit::Dpi { index: draft.index, x, y })
+}
+
+fn summary(s: &Settings) -> String {
+    let dpi: Vec<String> = s
+        .stages
+        .iter()
+        .map(|&Stage { x, y }| if x == y { x.to_string() } else { format!("{x} x {y}") })
+        .collect();
+    format!(
+        "DPI {} (stage {} in use), {} Hz, scroll acceleration {}",
+        dpi.join(", "),
+        s.active + 1,
+        s.rate,
+        if s.scroll_acceleration { "on" } else { "off" }
+    )
+}
+
+fn show_backup(window: &MainWindow) {
+    let text = if backup::exists() { backup::load().map(|s| summary(&s)).unwrap_or_default() } else { String::new() };
+    window.set_backup(text.into());
+}
+
+fn show_settings(window: &MainWindow, s: &Settings) {
+    // Update rows in place, so the field being edited keeps its focus.
+    let model = window.get_stages();
+    if let Some(rows) = model.as_any().downcast_ref::<VecModel<StageRow>>() {
+        for (i, stage) in s.stages.iter().enumerate() {
+            let row = StageRow { x: stage.x as i32, y: stage.y as i32 };
+            match rows.row_data(i) {
+                Some(old) if old == row => {}
+                Some(_) => rows.set_row_data(i, row),
+                None => rows.push(row),
+            }
+        }
+        while rows.row_count() > s.stages.len() {
+            rows.remove(rows.row_count() - 1);
+        }
+    }
+    if s.stages.iter().any(|s| s.x != s.y) {
+        window.set_separate(true);
+    }
+    window.set_active(s.active as i32);
+    window.set_rate(s.rate as i32);
+    window.set_acceleration(s.scroll_acceleration);
+    // A faster rate chosen on the mouse itself is shown, even though it is not offered.
+    let mut rates: Vec<i32> = CABLE_RATES.iter().map(|&r| r as i32).collect();
+    if !rates.contains(&(s.rate as i32)) {
+        rates.push(s.rate as i32);
+    }
+    if window.get_rates().iter().ne(rates.iter().copied()) {
+        window.set_rates(ModelRc::new(VecModel::from(rates)));
+    }
+}
+
+struct Worker {
+    window: slint::Weak<MainWindow>,
+    finder: Option<Finder>,
+    link: Option<HidLink>,
+    known: Option<Settings>,
+    undo: Option<Settings>,
+    failed: Option<Edit>,
+}
+
+impl Worker {
+    fn new(window: slint::Weak<MainWindow>) -> Self {
+        Worker { window, finder: None, link: None, known: None, undo: None, failed: None }
+    }
+
+    fn run(mut self, commands: Receiver<Command>, checking: &AtomicBool) {
+        for command in commands {
+            match command {
+                Command::Check => {
+                    self.check();
+                    checking.store(false, Ordering::Relaxed);
+                }
+                Command::Edit(edit) => self.edit(edit, true),
+                Command::Undo => {
+                    if let Some(previous) = self.undo.take() {
+                        self.edit(Edit::Replace(previous), false);
+                    }
+                }
+                Command::Retry => {
+                    if let Some(edit) = self.failed.take() {
+                        self.edit(edit, true);
+                    }
+                }
+                Command::Restore => match backup::load() {
+                    Ok(settings) => self.edit(Edit::Replace(settings), true),
+                    Err(message) => self.status(Status::Error, message),
+                },
+                Command::Dismiss => {
+                    self.failed = None;
+                    self.status(Status::Idle, String::new());
+                }
+                Command::Stop => return,
+            }
+        }
+    }
+
+    fn ui(&self, update: impl FnOnce(MainWindow) + Send + 'static) {
+        let _ = self.window.upgrade_in_event_loop(update);
+    }
+
+    fn status(&self, status: Status, text: String) {
+        let can_undo = self.undo.is_some();
+        self.ui(move |w| {
+            w.set_status_text(text.into());
+            w.set_status(status);
+            w.set_can_undo(can_undo);
+        });
+    }
+
+    /// Opens the mouse if needed and reads its settings.
+    fn read(&mut self) -> Result<Settings, String> {
+        if self.link.is_none() {
+            if self.finder.is_none() {
+                self.finder = Some(Finder::new()?);
+            }
+            if let Some(finder) = &mut self.finder {
+                let mut link = finder.open()?;
+                let version = mouse::read_version(&mut link)?;
+                self.ui(move |w| w.set_firmware(version.into()));
+                self.link = Some(link);
+            }
+        }
+        let link = self.link.as_mut().ok_or("The mouse is not connected.")?;
+        let result = mouse::read_settings(link);
+        if result.is_err() {
+            self.link = None;
+        }
+        result
+    }
+
+    fn check(&mut self) {
+        // One retry, because an open connection goes stale when the cable is replugged.
+        let was_open = self.link.is_some();
+        let mut result = self.read();
+        if result.is_err() && was_open {
+            result = self.read();
+        }
+        match result {
+            Ok(settings) => {
+                if self.known.as_ref() != Some(&settings) {
+                    // First read, or changed on the mouse itself: undo would be misleading.
+                    if self.known.is_some() && self.undo.take().is_some() {
+                        self.status(Status::Idle, String::new());
+                    }
+                    self.show(settings);
+                }
+            }
+            Err(message) => self.disconnected(message),
+        }
+    }
+
+    fn show(&mut self, settings: Settings) {
+        self.known = Some(settings.clone());
+        let when = system::save_last_read(&settings);
+        self.ui(move |w| {
+            show_settings(&w, &settings);
+            show_backup(&w); // m68ctl may have made one
+            w.set_last_when(when.into());
+            w.set_last_settings(summary(&settings).into());
+            w.set_link(Link::Ready);
+        });
+    }
+
+    fn disconnected(&mut self, message: String) {
+        let had_undo = self.undo.take().is_some();
+        self.known = None;
+        let link = match self.finder.as_mut().map(Finder::connection) {
+            Some(Connection::Cable) | None => Link::Failed,
+            Some(Connection::ReceiverOnly) => Link::Receiver,
+            Some(Connection::None) => Link::None,
+        };
+        self.ui(move |w| {
+            w.set_link(link);
+            w.set_link_error(message.into());
+            w.set_invalid_stage(-1);
+            w.set_can_undo(false);
+            if had_undo && w.get_status() == Status::Saved {
+                w.set_status(Status::Idle);
+            }
+        });
+    }
+
+    fn edit(&mut self, edit: Edit, undoable: bool) {
+        self.status(Status::Busy, "Saving to the mouse...".into());
+        let result = self.try_edit(&edit);
+        match result {
+            Ok((before, after)) => {
+                self.failed = None;
+                let changed = before != after;
+                if undoable && changed {
+                    self.undo = Some(before);
+                }
+                self.show(after);
+                let text = match (undoable, changed) {
+                    (false, _) => "Change undone",
+                    (true, true) => "Saved on the mouse",
+                    (true, false) => "Already saved on the mouse",
+                };
+                self.status(Status::Saved, text.into());
+            }
+            Err(message) => {
+                self.failed = Some(edit);
+                self.undo = None;
+                self.known = None;
+                self.check(); // show what the mouse really uses now
+                let text = if self.known.is_some() {
+                    format!("The change was not saved. {message} The settings shown are the ones on the mouse.")
+                } else {
+                    "The connection was lost before the change could be checked. Reconnect the cable to see the current settings.".into()
+                };
+                self.status(Status::Error, text);
+            }
+        }
+        self.ui(|w| {
+            show_backup(&w);
+            w.set_revision(w.get_revision() + 1); // refreshes the number fields
+        });
+    }
+
+    fn try_edit(&mut self, edit: &Edit) -> Result<(Settings, Settings), String> {
+        let before = self.read()?;
+        let wanted = edit.apply_to(&before);
+        let link = self.link.as_mut().ok_or("The mouse is not connected.")?;
+        let after = mouse::apply(link, &wanted, backup::save_once)?;
+        Ok((before, after))
+    }
+}

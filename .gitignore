@@ -1,0 +1,11 @@
+# Vendor firmware and updaters must not be redistributed
+*.bin
+*.dat
+*.zip
+*.exe
+firmware/
+
+# Build output
+/target/
+/dist/
+__pycache__/

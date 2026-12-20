@@ -1,0 +1,430 @@
+import { ScrollView, AboutSlint, Palette } from "std-widgets.slint";
+import { Theme, Label, Note, Btn, Toggle, Check, Segment, Tab, Card, StageTile } from "widgets.slint";
+
+export { Theme }
+
+export struct StageRow {
+    x: int,
+    y: int,
+}
+
+export enum Link { none, receiver, reading, ready, failed }
+export enum Status { idle, busy, saved, error }
+
+component SettingRow inherits Card {
+    in property <string> title;
+    in property <string> note;
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Label { text: title; }
+            if note != "": Note { text: note; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            HorizontalLayout {
+                spacing: 8px;
+                @children
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "OpenM68";
+    icon: @image-url("../assets/icon.png");
+    preferred-width: 680px;
+    preferred-height: 620px;
+    min-width: 560px;
+    min-height: 480px;
+    background: Theme.window;
+    default-font-size: 14px;
+
+    in property <Link> link: Link.reading;
+    in property <string> link-error;
+    in property <[StageRow]> stages;
+    in property <int> active;
+    in property <bool> separate;
+    in property <[int]> rates: [125, 250, 500, 1000];
+    in property <int> rate;
+    in property <bool> acceleration;
+    in property <int> revision;
+    in property <int> invalid-stage: -1;
+    in property <int> invalid-axis;
+    in property <Status> status;
+    in property <string> status-text;
+    in property <bool> can-undo;
+    in property <string> last-when;
+    in property <string> last-settings;
+    in property <string> firmware;
+    in property <string> backup;
+    in property <bool> autostart;
+    in property <string> app-version;
+
+    callback use-stage(int);
+    callback remove-stage(int);
+    callback add-stage();
+    callback draft(int, int, string);
+    callback commit-draft();
+    callback cancel-draft();
+    callback toggle-separate();
+    callback set-rate(int);
+    callback toggle-acceleration();
+    callback undo();
+    callback retry();
+    callback dismiss();
+    callback check-again();
+    callback restore();
+    callback choose-theme(int);
+    callback toggle-autostart();
+
+    property <int> page;
+    property <bool> help-open;
+    property <bool> confirm-restore;
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.modifiers.control && event.text == "z" && root.can-undo) {
+                root.undo();
+                return accept;
+            }
+            reject
+        }
+        // Clicking empty space leaves a DPI field, which saves it.
+        TouchArea {
+            clicked => { keys.focus(); }
+        }
+        VerticalLayout {
+            // Header
+            Rectangle {
+                height: 52px;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 16px;
+                    padding-top: 8px;
+                    spacing: 4px;
+                    Tab {
+                        text: "Mouse";
+                        checked: page == 0;
+                        activated => { page = 0; }
+                    }
+                    Tab {
+                        text: "App";
+                        checked: page == 1;
+                        activated => { page = 1; }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Rectangle {
+                        width: 10px;
+                        Rectangle {
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            border-width: link == Link.none ? 2px : 0px;
+                            border-color: Theme.secondary;
+                            background: link == Link.ready || link == Link.reading ? Theme.success
+                                : link == Link.none ? transparent : Theme.warning;
+                        }
+                    }
+                    Rectangle { width: 2px; }
+                    Label {
+                        text: link == Link.none ? "Not connected"
+                            : link == Link.receiver ? "Wireless receiver"
+                            : link == Link.failed ? "Cable connected, not readable" : "Cable connected";
+                        accessible-role: text;
+                        accessible-label: "Connection: " + self.text;
+                    }
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.divider;
+                }
+            }
+
+            // Mouse page, cable connected
+            if page == 0 && link == Link.ready: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+                    alignment: start;
+                    HorizontalLayout {
+                        Label {
+                            text: "DPI stages";
+                            font-weight: 600;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Check {
+                            text: "Separate X and Y";
+                            checked: separate;
+                            activated => { root.toggle-separate(); }
+                        }
+                    }
+                    grid := Rectangle {
+                        property <length> tile-width: (self.width - 36px) / 4;
+                        property <length> tile-height: separate ? 120px : 82px;
+                        height: ceil(stages.length / 4) * (tile-height + 12px) - 12px;
+                        for stage[i] in stages: StageTile {
+                            x: mod(i, 4) * (grid.tile-width + 12px);
+                            y: floor(i / 4) * (grid.tile-height + 12px);
+                            width: grid.tile-width;
+                            height: grid.tile-height;
+                            index: i;
+                            x-dpi: stage.x;
+                            y-dpi: stage.y;
+                            active: i == root.active;
+                            separate: root.separate;
+                            removable: stages.length > 1;
+                            revision: root.revision;
+                            invalid-axis: root.invalid-stage == i ? root.invalid-axis : -1;
+                            use => { root.use-stage(i); }
+                            remove => { root.remove-stage(i); }
+                            draft(axis, text) => { root.draft(i, axis, text); }
+                            commit => { root.commit-draft(); }
+                            cancel => { root.cancel-draft(); }
+                        }
+                    }
+                    if invalid-stage >= 0: Text {
+                        text: "Stage " + (invalid-stage + 1) + ": Enter a whole number from 50 to 26,000.";
+                        color: Theme.error;
+                        font-size: 14px;
+                        accessible-role: text;
+                        accessible-live-region: assertive;
+                    }
+                    if stages.length < 8: HorizontalLayout {
+                        alignment: start;
+                        Btn {
+                            text: "+ Add stage";
+                            label: "Add DPI stage";
+                            activated => { root.add-stage(); }
+                        }
+                    }
+                    SettingRow {
+                        title: "Polling rate";
+                        note: "Reports per second (Hz)";
+                        for hz in rates: Segment {
+                            text: hz;
+                            checked: hz == rate;
+                            activated => { root.set-rate(hz); }
+                        }
+                    }
+                    SettingRow {
+                        title: "Scroll acceleration";
+                        note: "Faster wheel movement scrolls further";
+                        Toggle {
+                            label: "Scroll acceleration";
+                            checked: acceleration;
+                            activated => { root.toggle-acceleration(); }
+                        }
+                    }
+                    SettingRow {
+                        title: "Switch under the mouse";
+                        note: help-open ? "Chooses what the mouse's own button adjusts: CPI (pointer speed), PR (polling rate) or DT (debounce, how long it ignores accidental repeat clicks). OFF turns the mouse off. Debounce can only be changed on the mouse." : "What CPI, PR, DT and OFF do";
+                        Btn {
+                            text: help-open ? "Hide" : "Show";
+                            label: help-open ? "Hide help about the switch" : "Show help about the switch";
+                            activated => { help-open = !help-open; }
+                        }
+                    }
+                }
+            }
+
+            // Mouse page, no settings available
+            if page == 0 && link != Link.ready: VerticalLayout {
+                vertical-stretch: 1;
+                padding: 16px;
+                spacing: 12px;
+                alignment: start;
+                if link == Link.reading: Label { text: "Reading settings from the mouse..."; }
+                if link == Link.receiver: Rectangle {
+                    background: Theme.warning-fill;
+                    border-radius: 8px;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 4px;
+                        Text {
+                            text: "Plug in the USB cable to change settings.";
+                            font-size: 14px;
+                            font-weight: 600;
+                            color: Theme.warning;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "Your saved settings still work wirelessly. This page updates by itself.";
+                            font-size: 14px;
+                            color: Theme.warning;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                if link == Link.none || link == Link.failed: VerticalLayout {
+                    padding-top: 48px;
+                    spacing: 8px;
+                    Text {
+                        text: link == Link.none ? "No M68 Pro found" : "Could not read the mouse";
+                        font-size: 20px;
+                        font-weight: 600;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: link == Link.none ? "Connect the mouse with a USB data cable. This page updates by itself." : link-error;
+                        font-size: 14px;
+                        color: Theme.secondary;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        padding-top: 8px;
+                        Btn {
+                            text: "Check again";
+                            activated => { root.check-again(); }
+                        }
+                    }
+                }
+                if link == Link.receiver && last-when != "": Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 6px;
+                        Label {
+                            text: "Last read over cable, " + last-when;
+                            font-weight: 600;
+                        }
+                        Label {
+                            text: last-settings;
+                            wrap: word-wrap;
+                        }
+                        Note { text: "These may have been changed on the mouse since then."; }
+                    }
+                }
+            }
+
+            // App page
+            if page == 1: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+                    alignment: start;
+                    SettingRow {
+                        title: "Theme";
+                        for name[i] in ["Windows", "Light", "Dark"]: Segment {
+                            text: name;
+                            checked: Theme.choice == i;
+                            activated => { root.choose-theme(i); }
+                        }
+                    }
+                    SettingRow {
+                        title: "Start with Windows";
+                        note: "Keeps OpenM68 in the notification area";
+                        Toggle {
+                            label: "Start with Windows";
+                            checked: autostart;
+                            activated => { root.toggle-autostart(); }
+                        }
+                    }
+                    SettingRow {
+                        title: confirm-restore ? "Replace the current mouse settings?" : "Restore original settings";
+                        note: backup == "" ? "A backup is made automatically before your first change."
+                            : link != Link.ready ? "Connect the cable to restore. Backup: " + backup
+                            : "Backup: " + backup;
+                        if backup != "" && !confirm-restore: Btn {
+                            text: "Restore...";
+                            enabled: link == Link.ready;
+                            activated => { confirm-restore = true; }
+                        }
+                        if confirm-restore: Btn {
+                            text: "Restore";
+                            primary: true;
+                            enabled: link == Link.ready;
+                            activated => {
+                                confirm-restore = false;
+                                root.restore();
+                            }
+                        }
+                        if confirm-restore: Btn {
+                            text: "Cancel";
+                            activated => { confirm-restore = false; }
+                        }
+                    }
+                    Card {
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 6px;
+                            Label {
+                                text: "OpenM68 " + app-version;
+                                font-weight: 600;
+                            }
+                            Label { text: "Mouse firmware: " + (firmware == "" ? "connect the cable to see it" : firmware); }
+                            Note { text: "An unofficial, open-source app. It is not made or supported by Cherry."; }
+                            HorizontalLayout {
+                                alignment: start;
+                                // Its text follows the Windows theme, so its background must too.
+                                Rectangle {
+                                    background: Palette.background;
+                                    border-radius: 8px;
+                                    AboutSlint {
+                                        preferred-width: 136px;
+                                        height: 108px;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Status line
+            if status != Status.idle || can-undo: Rectangle {
+                height: 52px;
+                background: status == Status.error ? Theme.error-fill
+                    : status == Status.saved ? Theme.success-fill : Theme.card;
+                Rectangle {
+                    y: 0;
+                    height: 1px;
+                    background: Theme.divider;
+                }
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 8px;
+                    Text {
+                        text: (status == Status.error ? "!  " : status == Status.saved ? "\u{2713}  " : "") + status-text;
+                        font-size: 14px;
+                        color: status == Status.error ? Theme.error : status == Status.saved ? Theme.success : Theme.text;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        accessible-role: text;
+                        accessible-label: status-text;
+                        accessible-live-region: polite;
+                    }
+                    if status == Status.error: Btn {
+                        text: "Try again";
+                        activated => { root.retry(); }
+                    }
+                    if status == Status.error: Btn {
+                        text: "Dismiss";
+                        activated => { root.dismiss(); }
+                    }
+                    if can-undo && status != Status.error: Btn {
+                        text: "Undo";
+                        label: "Undo the last change";
+                        enabled: status != Status.busy;
+                        activated => { root.undo(); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,8 @@
+//! Talks to a Cherry Xtrfy M68 Pro connected by cable. See `docs/protocol.md`.
+
+pub mod backup;
+pub mod mouse;
+pub mod protocol;
+
+#[cfg(windows)]
+pub mod hid;

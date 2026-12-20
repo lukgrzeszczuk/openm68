@@ -1,0 +1,76 @@
+# OpenM68
+
+A small, unofficial settings app for the **Cherry Xtrfy M68 Pro** wireless mouse on Windows.
+The mouse has no official software; OpenM68 lets you change its saved settings from the PC.
+
+> OpenM68 is not made, endorsed or supported by Cherry. Cherry and Xtrfy are trademarks
+> of their owners. Use it at your own risk.
+
+![OpenM68 settings window](docs/images/screenshot.png)
+
+## What it does
+
+- Edit up to 8 DPI stages (50-26,000, optionally separate X and Y) and choose the one in use
+- Polling rate: 125, 250, 500 or 1000 Hz
+- Scroll acceleration on or off
+- Shows the mouse's firmware version
+- Backs up your original settings before the first change, with a one-click restore
+- Undo for the last change, light and dark themes, tray icon, optional start with Windows
+
+It is light: one 9 MB program with nothing to install, about 2 MB of memory in the tray and
+about 5 MB more while the settings window is open.
+
+## Good to know
+
+- **Settings can only be changed while the mouse is connected by its USB cable.** They are
+  saved on the mouse and keep working wirelessly. The wireless receiver does not pass
+  settings to the mouse; see [docs/protocol.md](docs/protocol.md).
+- The switch under the mouse chooses what the mouse's own button adjusts: CPI (pointer speed),
+  PR (polling rate) or DT (debounce). Debounce can only be changed there.
+- The battery level is not shown, because the mouse reports it unreliably (tested on firmware 1.10).
+- Tested with one M68 Pro on firmware 1.10. The M64 Pro probably works too, but is untested.
+- Windows may warn that the program is from an unknown publisher, because it is not signed.
+
+## Using it
+
+Run `openm68.exe`. It opens the settings window and adds an icon to the notification area.
+Changes are saved to the mouse as you make them; there is no Apply button.
+
+`m68ctl.exe` does the same from the command line, for example `m68ctl status` or
+`m68ctl dpi 400,800,1600`. Run it without arguments to see all commands.
+
+## Building
+
+You only need [Docker](https://www.docker.com/). In PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
+```
+
+`-ExecutionPolicy Bypass` is only needed if your PowerShell blocks scripts, and applies only to
+that one run. The programs are put in `dist\`. The build cross-compiles from Linux with Rust and
+MinGW, and `-Test` runs the unit tests, which use a simulated mouse.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `src/protocol.rs` | Message formats; only tested commands can be sent, and values are checked |
+| `src/mouse.rs` | Reading and changing settings safely, with tests |
+| `src/window.rs`, `ui/` | Settings window ([Slint](https://slint.dev)) |
+| `src/tray.rs` | Notification area icon |
+| `docs/` | Protocol notes, project plan and design research |
+| `tools/` | Analysis and hardware test scripts used during development |
+
+## Safety
+
+The mouse firmware also has commands that start a firmware update, change the wireless pairing
+or overwrite memory, and it does not check the values it receives. OpenM68 can only send
+commands that have been tested on real hardware, checks every value first, and reads every
+change back. Please open an issue if something behaves unexpectedly.
+
+## Licence
+
+OpenM68 is available under the [MIT licence](LICENSE). The settings window uses
+[Slint](https://slint.dev) under its Royalty-free Licence, which asks for the credit shown on
+the App page.

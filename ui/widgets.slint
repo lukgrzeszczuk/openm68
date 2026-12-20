@@ -1,0 +1,447 @@
+// Colours and small controls. Values come from docs/design-research.md.
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    // 0 follows Windows, 1 is light, 2 is dark
+    in-out property <int> choice;
+    out property <bool> dark: choice == 2 || (choice == 0 && Palette.color-scheme == ColorScheme.dark);
+
+    out property <color> window: dark ? #17191D : #F5F6F8;
+    out property <color> card: dark ? #212429 : #FFFFFF;
+    out property <color> selected: dark ? #17393A : #E3F3F2;
+    out property <color> text: dark ? #F1F3F5 : #1B1D21;
+    out property <color> secondary: dark ? #AEB4BE : #5A606B;
+    out property <color> border: dark ? #7C838F : #7B818C;
+    out property <color> divider: dark ? #30343B : #DFE2E7;
+    out property <color> hover: dark ? #2B2F36 : #ECEEF2;
+    out property <color> accent: dark ? #5CC8C4 : #0B6E6E;
+    out property <color> on-accent: dark ? #082625 : #FFFFFF;
+    out property <color> success: dark ? #7BD197 : #1E6B3A;
+    out property <color> success-fill: dark ? #1B3324 : #E6F4EA;
+    out property <color> warning: dark ? #F2BE62 : #7A4B00;
+    out property <color> warning-fill: dark ? #3A2D14 : #FFF3DC;
+    out property <color> error: dark ? #FF9C94 : #B3261E;
+    out property <color> error-fill: dark ? #43211F : #FDECEA;
+}
+
+export component Label inherits Text {
+    color: Theme.text;
+    font-size: 14px;
+    vertical-alignment: center;
+}
+
+export component Note inherits Text {
+    color: Theme.secondary;
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
+component FocusRing inherits Rectangle {
+    x: -4px;
+    y: -4px;
+    border-width: 2px;
+    border-color: Theme.accent;
+    border-radius: 7px;
+}
+
+// Click, Space and Enter handling shared by every clickable control.
+component Pressable inherits Rectangle {
+    in property <bool> enabled: true;
+    out property <bool> hover: touch.has-hover;
+    // The focus ring is only useful to keyboard users.
+    property <bool> clicked-with-mouse;
+    callback activated();
+    forward-focus: scope;
+    scope := FocusScope {
+        enabled: root.enabled;
+        changed has-focus => {
+            if (!self.has-focus) {
+                root.clicked-with-mouse = false;
+            }
+        }
+        key-pressed(event) => {
+            root.clicked-with-mouse = false;
+            if (event.text == " " || event.text == Key.Return) {
+                root.activated();
+                return accept;
+            }
+            reject
+        }
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => {
+                root.clicked-with-mouse = true;
+                scope.focus();
+                root.activated();
+            }
+        }
+    }
+    @children
+    if scope.has-focus && !clicked-with-mouse: FocusRing {
+        width: root.width + 8px;
+        height: root.height + 8px;
+    }
+}
+
+export component Btn inherits Pressable {
+    in property <string> text;
+    in property <string> label: text;
+    in property <bool> primary;
+    height: 32px;
+    min-width: max(32px, caption.preferred-width + 24px);
+    horizontal-stretch: 0;
+    border-radius: 4px;
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.border;
+    background: primary ? Theme.accent : self.hover ? Theme.hover : Theme.card;
+    opacity: self.enabled ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: self.enabled;
+    accessible-action-default => { self.activated(); }
+    caption := Text {
+        text: root.text;
+        font-size: 14px;
+        color: primary ? Theme.on-accent : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: 100%;
+        height: 100%;
+    }
+}
+
+export component Toggle inherits Pressable {
+    in property <bool> checked;
+    in property <string> label;
+    width: 92px;
+    height: 32px;
+    horizontal-stretch: 0;
+    accessible-role: switch;
+    accessible-label: label;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-action-default => { self.activated(); }
+    Text {
+        x: 0;
+        width: 40px;
+        height: 100%;
+        text: checked ? "On" : "Off";
+        font-size: 14px;
+        color: Theme.text;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: 50px;
+        width: 40px;
+        height: 20px;
+        border-radius: 10px;
+        border-width: checked ? 0px : 1px;
+        border-color: Theme.border;
+        background: checked ? Theme.accent : Theme.card;
+        Rectangle {
+            x: checked ? 24px : 4px;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: checked ? Theme.on-accent : Theme.border;
+        }
+    }
+}
+
+export component Check inherits Pressable {
+    in property <bool> checked;
+    in property <string> text;
+    height: 24px;
+    width: caption.preferred-width + 26px;
+    horizontal-stretch: 0;
+    accessible-role: checkbox;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-action-default => { self.activated(); }
+    Rectangle {
+        x: 0;
+        width: 18px;
+        height: 18px;
+        border-radius: 4px;
+        border-width: checked ? 0px : 1px;
+        border-color: Theme.border;
+        background: checked ? Theme.accent : Theme.card;
+        if checked: Text {
+            text: "\u{2713}";
+            font-size: 13px;
+            font-weight: 700;
+            color: Theme.on-accent;
+        }
+    }
+    caption := Text {
+        x: 26px;
+        height: 100%;
+        text: root.text;
+        font-size: 14px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+}
+
+component RadioDot inherits Rectangle {
+    in property <bool> checked;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    border-width: checked ? 5px : 1px;
+    border-color: checked ? Theme.accent : Theme.border;
+    background: Theme.card;
+}
+
+export component Segment inherits Pressable {
+    in property <bool> checked;
+    in property <string> text;
+    height: 32px;
+    width: caption.preferred-width + 42px;
+    horizontal-stretch: 0;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: checked ? Theme.accent : Theme.border;
+    background: checked ? Theme.selected : self.hover ? Theme.hover : Theme.card;
+    accessible-role: radio-button;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-action-default => { self.activated(); }
+    RadioDot {
+        x: 10px;
+        checked: root.checked;
+    }
+    caption := Text {
+        x: 32px;
+        height: 100%;
+        text: root.text;
+        font-size: 14px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+}
+
+export component Tab inherits Pressable {
+    in property <bool> checked;
+    in property <string> text;
+    height: 40px;
+    width: caption.preferred-width + 24px;
+    horizontal-stretch: 0;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-item-selected: checked;
+    accessible-action-default => { self.activated(); }
+    caption := Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-size: 14px;
+        font-weight: checked ? 600 : 400;
+        color: checked || root.hover ? Theme.text : Theme.secondary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if checked: Rectangle {
+        x: 12px;
+        y: parent.height - 3px;
+        width: parent.width - 24px;
+        height: 3px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
+}
+
+export component Card inherits Rectangle {
+    background: Theme.card;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.divider;
+    vertical-stretch: 0;
+}
+
+// Typed values are reported as drafts and saved on Enter or when focus leaves.
+component DpiField inherits Rectangle {
+    in property <int> value;
+    in property <int> revision;
+    in property <bool> invalid;
+    in property <string> label;
+    in property <string> prefix;
+    callback draft(string);
+    callback commit();
+    callback cancel();
+    property <bool> dirty;
+
+    function refresh() {
+        if (!root.invalid && (!root.dirty || !input.has-focus)) {
+            input.text = root.value;
+            root.dirty = false;
+        }
+    }
+    function step(amount: int) {
+        input.text = clamp((input.text.is-float() ? input.text.to-float() : root.value) + amount, 50, 26000);
+        root.dirty = true;
+        root.draft(input.text);
+    }
+    init => { input.text = root.value; }
+    changed value => { refresh(); }
+    changed revision => { refresh(); }
+
+    height: 32px;
+    border-radius: 4px;
+    border-width: input.has-focus || invalid ? 2px : 1px;
+    border-color: invalid ? Theme.error : input.has-focus ? Theme.accent : Theme.border;
+    background: Theme.card;
+
+    if prefix != "": Text {
+        x: 8px;
+        height: 100%;
+        text: prefix;
+        font-size: 12px;
+        color: Theme.secondary;
+        vertical-alignment: center;
+    }
+    input := TextInput {
+        x: 8px;
+        width: parent.width - 16px;
+        height: 100%;
+        font-size: 18px;
+        font-weight: 600;
+        color: Theme.text;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.on-accent;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        single-line: true;
+        input-type: number;
+        accessible-role: text-input;
+        accessible-label: root.label;
+        accessible-value: self.text;
+        edited => {
+            root.dirty = true;
+            root.draft(self.text);
+        }
+        accepted => {
+            root.dirty = false;
+            root.commit();
+        }
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                root.step(event.modifiers.shift ? 500 : 50);
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.step(event.modifiers.shift ? -500 : -50);
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                root.cancel();
+                root.dirty = false;
+                self.text = root.value;
+                self.select-all();
+                return accept;
+            }
+            reject
+        }
+        changed has-focus => {
+            if (self.has-focus) {
+                self.select-all();
+            } else {
+                root.commit();
+            }
+        }
+    }
+}
+
+export component StageTile inherits Rectangle {
+    in property <int> index;
+    in property <int> x-dpi;
+    in property <int> y-dpi;
+    in property <bool> active;
+    in property <bool> separate;
+    in property <bool> removable;
+    in property <int> revision;
+    in property <int> invalid-axis: -1;
+    callback use();
+    callback remove();
+    callback draft(int, string);
+    callback commit();
+    callback cancel();
+
+    border-radius: 8px;
+    border-width: active ? 2px : 1px;
+    border-color: active ? Theme.accent : Theme.divider;
+    background: active ? Theme.selected : Theme.card;
+
+    choose := Pressable {
+        x: 8px;
+        y: 8px;
+        width: parent.width - 40px;
+        height: 24px;
+        accessible-role: radio-button;
+        accessible-label: "Use DPI stage " + (index + 1);
+        accessible-checkable: true;
+        accessible-checked: active;
+        accessible-action-default => { root.use(); }
+        activated => { root.use(); }
+        RadioDot {
+            x: 2px;
+            checked: active;
+        }
+        Text {
+            x: 24px;
+            height: 100%;
+            text: active ? (index + 1) + "  In use" : index + 1;
+            font-size: 14px;
+            font-weight: active ? 600 : 400;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+    }
+    if removable: Pressable {
+        x: parent.width - 32px;
+        y: 8px;
+        width: 24px;
+        height: 24px;
+        border-radius: 4px;
+        background: self.hover ? Theme.hover : transparent;
+        accessible-role: button;
+        accessible-label: "Remove DPI stage " + (index + 1);
+        accessible-action-default => { root.remove(); }
+        activated => { root.remove(); }
+        Text {
+            text: "\u{00D7}";
+            font-size: 16px;
+            color: Theme.secondary;
+        }
+    }
+    DpiField {
+        x: 10px;
+        y: 40px;
+        width: parent.width - 20px;
+        value: x-dpi;
+        revision: root.revision;
+        invalid: invalid-axis == 0;
+        prefix: separate ? "X" : "";
+        label: "Stage " + (index + 1) + (separate ? " DPI, X" : " DPI");
+        draft(t) => { root.draft(0, t); }
+        commit => { root.commit(); }
+        cancel => { root.cancel(); }
+    }
+    if separate: DpiField {
+        x: 10px;
+        y: 78px;
+        width: parent.width - 20px;
+        value: y-dpi;
+        revision: root.revision;
+        invalid: invalid-axis == 1;
+        prefix: "Y";
+        label: "Stage " + (index + 1) + " DPI, Y";
+        draft(t) => { root.draft(1, t); }
+        commit => { root.commit(); }
+        cancel => { root.cancel(); }
+    }
+}

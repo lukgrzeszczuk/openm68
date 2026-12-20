@@ -1,0 +1,114 @@
+# Cherry Xtrfy M64/M68 Pro USB protocol notes
+
+Derived from static analysis of mouse firmware 1.17, receiver firmware 1.02 and
+Cherry's updaters. Firmware and updater binaries are Cherry's and are not included here.
+
+**Status:** over cable, reads `02`, `04`, `06`, `08` and `0F` and writes `21`, `22`, `26` and `28` work on the
+mouse (`26` was tried only with 500 and 1000 Hz). No other write has been tested. The test mouse runs firmware 1.10, while the
+analysis is of 1.17, so commands not listed here as tested may differ.
+
+## Transport
+
+| Device | USB ID | Source |
+|---|---|---|
+| 8K receiver | `046A:0331` | observed |
+| Mouse over cable | `046A:0335` | observed (`MI_02` is the configuration interface) |
+
+Use the HID interface with top-level usage page `0x0001`, usage `0x0000`
+(`MI_03` on the receiver). Reports are 64 bytes with no report ID, so Windows
+buffers are 65 bytes with a leading `0x00`. Byte 0 of the report is the command,
+and replies repeat it. Multi-byte values are little-endian.
+
+The mouse replies only to commands `0x02`-`0x1E`, except `0x0A` and `0x0B`.
+Write commands get no reply, so confirm them with the matching read.
+
+## Read commands (mouse firmware)
+
+Offsets are within the 64-byte report.
+
+| Cmd | Meaning | Reply |
+|---|---|---|
+| `02` | Firmware version | bytes 1-3 (`1,1,7` = V1.17) |
+| `04` | DPI stages | 1: count, 2: active stage (from 0), from 3: X,Y `u16` pairs |
+| `06` | Polling rate | `u16` Hz at 1 |
+| `07` | Sensor option, exact meaning unknown | 0/1 at 1 |
+| `08` | Scroll acceleration | 0/1 at 1 |
+| `09` | Unknown on/off option | 0/1 at 1 |
+| `0D` | Stored button entries | request: index, count (max 4); reply: 8 bytes each from 1 |
+| `0F` | Battery percentage | 1 |
+
+## Write commands (mouse firmware)
+
+| Cmd | Meaning | Payload |
+|---|---|---|
+| `21` | DPI stages | count (1-8), then X,Y `u16` pairs from byte 2 |
+| `22` | Active DPI stage | index |
+| `26` | Polling rate | `u16` Hz |
+| `27` | Sensor option (see `07`) | 0/1 |
+| `28` | Scroll acceleration | 0/1 |
+| `29` | Unknown option (see `09`) | 0/1 |
+| `2A` | Stored button entries | index, count (max 4), 8 bytes each |
+
+Settings are saved to flash after a short delay. The firmware does **not**
+validate these values properly, so software must:
+
+- allow only 125, 250, 500, 1000, 2000, 4000 and 8000 Hz
+- never send a DPI count of 0 (later used as a divisor)
+- keep DPI within the sensor's range (26000 maximum)
+- keep button index + count at or below 9; beyond that overwrites other memory
+
+## Receiver (from static analysis)
+
+The receiver has two chips: a Nuvoton M480-series chip for USB and a Nordic chip for radio.
+They exchange 9-byte messages. Towards the radio chip these carry one command byte, and
+the code examined only sends status requests that the receiver generates itself.
+
+The USB command handler acts on `10`, `20`, `DF` and `F0`-`F6`. Any other command gets a
+generic acknowledgement (`<command> 01`) and nothing is sent to the mouse. **Settings
+therefore cannot be read or changed through the receiver with the firmware examined**
+(USB chip 1.07, radio chip 1.02). The versions installed on the test receiver are unknown,
+so an older build could in theory differ.
+
+- A reply to `02` from the receiver is this generic acknowledgement, not a version.
+- `F0` is what Cherry's updater uses to read both receiver chip versions. Not tested.
+- The mouse's own `40` pass-through is not reachable this way.
+
+## Never send
+
+| Cmd | Reason |
+|---|---|
+| `20` | Enters firmware update mode |
+| `0B` | Copies a caller-supplied length without a bounds check |
+| `0A`, `0C` | Unfinished code with no useful effect |
+| `11` | Changes the wireless pairing addresses |
+| `25` | Appears to reset or restart; not understood |
+| `20`, `DF`, `F1`-`F6` on the receiver | Update, flash access or not understood |
+
+## Open questions
+
+- **Button entries:** there are 9 entries of 8 bytes, zero by default. The format is
+  unknown, and no firmware code that acts on them has been found. Onboard remapping
+  may not work at all.
+- **Debounce** (stored values 8, 11, 14, 17) and the **sensor mode/lift-off field** are
+  saved on the mouse, but no USB command to change them was found.
+
+## Hardware log
+
+| Date | Device | Request | Reply |
+|---|---|---|---|
+| 2026-12-20 | Receiver `046A:0331` | `02` | `02 01 00 00` (generic acknowledgement, not a version) |
+| 2026-12-20 | Mouse `046A:0335` | `02` | `02 01 01 00` (V1.10) |
+| 2026-12-20 | Mouse `046A:0335` | `04` | 8 stages: 400, 800, 1200, 1600, 3200, 4000, 7200, 26000; active index 1 |
+| 2026-12-20 | Mouse `046A:0335` | `06` | 1000 Hz |
+| 2026-12-20 | Mouse `046A:0335` | `08` | 0 (off) |
+| 2026-12-20 | Mouse `046A:0335` | `0F` | 2 on first read, shortly after connecting; accuracy unconfirmed |
+| 2026-12-20 | Mouse `046A:0335` | `22 02`, then `22 01` | no reply; `04` showed index 2 (1200), then index 1 (800); `02`, `04`, `06`, `08` replies unchanged afterwards |
+| 2026-12-20 | Mouse `046A:0335` | `0F` | 1 on a later read while still on cable, so the battery reading is not yet trusted |
+| 2026-12-20 | Mouse `046A:0335` | `28 01`, then `28 00` | `08` showed 1, then 0 |
+| 2026-12-20 | Mouse `046A:0335` | `26` with 500, then 1000 Hz | `06` showed 500, then 1000 |
+| 2026-12-20 | Mouse `046A:0335` | `21` with stage 3 at 1250, then 1200 | `04` showed the change, then the original table |
+| 2026-12-20 | Mouse `046A:0335` | `0F` | still 1 after more time on the cable |
+| 2026-12-20 | Mouse `046A:0335` | `22 04`, then cable removed, wireless use and a power cycle | user reported the faster pointer throughout; `04` still showed index 4 (3200) when reconnected; reset to index 1 |
+| 2026-12-20 | Mouse `046A:0335` | `0F` | 2 after that wireless use and power cycle, so the value is probably not a true percentage on firmware 1.10 |
+| 2026-12-20 | Receiver `046A:0331`, mouse off cable | `04`, `06`, `40 00 06` | only `<command> 01`, no settings data |
+| 2026-12-20 | Receiver `046A:0331`, mouse off cable | `22 04`, `40 00 22 04` | only `<command> 01`; user reported no change in pointer speed |

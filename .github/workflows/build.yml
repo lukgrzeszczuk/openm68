@@ -1,0 +1,27 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare the build image
+        run: docker build -t m68-build docker
+      - name: Test and build
+        run: |
+          docker run --rm -v "$PWD:/src" m68-build sh -c '
+            cargo test --lib &&
+            cargo build --release --locked --target x86_64-pc-windows-gnu &&
+            mkdir -p dist &&
+            cp /target/x86_64-pc-windows-gnu/release/openm68.exe /target/x86_64-pc-windows-gnu/release/m68ctl.exe dist/'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openm68-windows
+          path: dist/*.exe
