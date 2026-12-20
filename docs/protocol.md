@@ -72,6 +72,9 @@ so an older build could in theory differ.
 - A reply to `02` from the receiver is this generic acknowledgement, not a version.
 - `F0` is what Cherry's updater uses to read both receiver chip versions. Not tested.
 - The mouse's own `40` pass-through is not reachable this way.
+- The mouse does accept commands over the radio (packet type `0xEC`), and the radio chip
+  can send them (its USB command `40`). The radio chip's USB port is not used in the 8K
+  receiver, though. See [wireless-research.md](wireless-research.md).
 
 ## Never send
 

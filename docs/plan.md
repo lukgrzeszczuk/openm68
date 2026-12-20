@@ -16,6 +16,22 @@ Protocol details and test results are in [protocol.md](protocol.md).
   settings need the cable.
 - The test mouse runs firmware 1.10. The firmware studied is 1.17, so each command must
   be tested before the app uses it.
+- Version 0.1.0 is released (2026-12-20).
+
+## Next steps (agreed 2026-12-20)
+
+1. **Wireless research.** Long term, needing the cable for settings is a real drawback,
+   and the battery level is essential. Find out whether settings and the battery level can
+   work through the receiver, for example with newer official firmware, receiver commands
+   not yet understood, or custom receiver firmware. Results go in
+   [wireless-research.md](wireless-research.md).
+2. **Polling rates above 1000 Hz.** Set 2000, 4000 and 8000 Hz over the cable, read them
+   back, then measure the real report rate over wireless with a small tool that counts
+   the mouse's movement reports. If they work, offer them in the app.
+3. **The two unknown settings (`07` and `09`).** Change each once over the cable, observe,
+   and restore. Add any that are useful to the app.
+4. **Version 2: remapping and macros on the PC.** The mouse cannot do this itself (see
+   `protocol.md`, "Button entries"), so first decide between a mouse hook and a driver.
 
 ## Features
 
