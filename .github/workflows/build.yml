@@ -1,7 +1,9 @@
 name: Build
 
 on:
+  # Branches only: a version tag runs release.yml instead, which builds and tests too.
   push:
+    branches: ['**']
   pull_request:
 
 permissions:
