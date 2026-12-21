@@ -1,8 +1,8 @@
 # OpenM68
 
 A small, unofficial settings app for the **Cherry Xtrfy M68 Pro** wireless mouse on Windows.
-The mouse has no official software; OpenM68 lets you change its saved settings from the PC
-and remap its buttons.
+The mouse has no official software; OpenM68 lets you change its saved settings from the PC,
+remap its buttons and play macros.
 
 > OpenM68 is not made, endorsed or supported by Cherry. Cherry and Xtrfy are trademarks
 > of their owners. Use it at your own risk.
@@ -16,8 +16,8 @@ and remap its buttons.
   the mouse reports at most 1000 Hz)
 - Scroll acceleration on or off
 - MotionSync on or off
-- [Remap the wheel, Back and Forward buttons](#remapping-buttons), also over wireless, with
-  different choices for each app
+- [Remap the wheel, Back and Forward buttons](#remapping-buttons) to keys, shortcuts, media keys or
+  macros, also over wireless, with different choices for each app
 - Shows the mouse's firmware version and battery level (in the window and the tray tooltip)
 - Backs up your original settings before the first change, with a one-click restore
 - Updates itself from GitHub with one click, if you want
@@ -29,8 +29,9 @@ about 6 MB more while the settings window is open.
 ## Good to know
 
 - **The mouse's own settings can only be changed while it is connected by its USB cable.** They
-  are saved on the mouse and keep working wirelessly. Button remapping does not need the cable. The wireless receiver does not pass
-  settings to the mouse; see [docs/protocol.md](docs/protocol.md).
+  are saved on the mouse and keep working wirelessly. The wireless receiver does not pass settings
+  to the mouse; see [docs/protocol.md](docs/protocol.md). Button remapping and macros do not need
+  the cable.
 - The switch under the mouse chooses what the mouse's own button adjusts: CPI (pointer speed),
   PR (polling rate) or DT (debounce). Debounce can only be changed there, and so can the
   lift-off distance (1 or 2 mm), which uses one of the mouse's button combinations.
@@ -48,21 +49,39 @@ about 6 MB more while the settings window is open.
 On the **Buttons** page, choose what the wheel button, Back and Forward do: copy, paste, undo,
 media and volume keys, any key or shortcut you record with **Other keys...**, a macro, or nothing.
 
-- **Different choices for each app.** Under **Apps**, add a program and change its buttons. The
-  choices switch by themselves when that app is in front.
-- **Macros** (from the version after 0.5.0). **Record macro...** records up to 100 keys and shortcuts.
-  One click plays them once, and another click stops them. Do not record passwords: macros are saved
-  as readable text on your PC.
-- **Games.** Some do not allow remapping or macros. Add the game under **Apps** and turn remapping off for
-  it: OpenM68 then stops watching the mouse buttons while the game is in front. If you do remap in
-  a game, leave the original button unassigned there, because many games still see it.
-- **Only this mouse** is affected, and only while OpenM68 is running, because the PC does the
-  remapping. **Start with Windows** on the App page keeps it running.
-- **To pause it everywhere,** use the switch at the top of the page or **Remap buttons** in the
-  tray menu.
+**It works only while OpenM68 is running,** because the PC does the remapping, not the mouse.
+**Start with Windows** on the App page keeps it running. Other mice are not affected.
 
-A shortcut is sent once per click; a single key is held for as long as you hold the button. The
-left and right buttons cannot be remapped. How it works is in [docs/remapping.md](docs/remapping.md).
+### Macros
+
+A macro is a series of up to 100 keys and shortcuts. Choose **Record macro...**, type the keys, check
+the steps and click **Save**. If you type very fast, two keys can end up in the wrong order: use
+**Remove last** and type them again.
+
+- One click plays the macro once, with a short pause between the steps. Another click stops it.
+- It never repeats by itself, also not while you hold the button.
+- **Do not record passwords.** Macros are saved as readable text on your PC.
+
+### Different choices for each app
+
+Under **Apps**, add a program and change its buttons. The choices switch by themselves when that app
+is in front, and buttons you leave alone work as in all apps.
+
+### Games
+
+Some games do not allow remapping or macros. Add the game under **Apps** and turn remapping off for
+it: OpenM68 then stops watching the mouse buttons while the game is in front, and a macro that is
+still playing stops. If you do remap in a game, leave the original button unassigned there, because
+many games still see it.
+
+To pause remapping everywhere, use the switch at the top of the page or **Remap buttons** in the tray
+menu.
+
+### Good to know about remapping
+
+- A shortcut is sent once per click. A single key is held for as long as you hold the button.
+- The left and right buttons cannot be remapped.
+- How it works is in [docs/remapping.md](docs/remapping.md).
 
 ## Download
 
