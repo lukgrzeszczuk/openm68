@@ -4,10 +4,11 @@
 use crate::system::{self, ShowUpdate};
 use crate::{tray, updater};
 use m68::hid::{Connection, Finder, HidLink};
+use m68::apps::{self, Program};
 use m68::hook::keys_down;
 use m68::mouse::{self, Edit};
 use m68::protocol::{reports_battery, Settings, MAX_DPI, MIN_DPI};
-use m68::remap::{keys_label, keys_text, parse_keys, Config, Recorded, Recorder, BUTTONS};
+use m68::remap::{keys_label, keys_text, parse_keys, App, Button, Config, Recorded, Recorder, BUTTONS};
 use m68::{backup, protocol::Stage};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -230,18 +231,85 @@ fn connect(window: &MainWindow, send: &Sender<Command>, draft: &Rc<RefCell<Optio
     });
 }
 
+/// What a button does without remapping.
+fn normal_job(button: Button) -> &'static str {
+    match button {
+        Button::Middle => "middle click",
+        Button::Back => "go back",
+        Button::Forward => "go forward",
+    }
+}
+
+/// One button in the choices for all apps, or for one app.
+fn button_row(config: &Config, app: Option<&App>, button: Button) -> ButtonRow {
+    let row = |keys: String, label: String| ButtonRow { keys: keys.into(), label: label.into() };
+    let normal = || format!("Normal: {}", normal_job(button));
+    match (app, app.and_then(|a| a.choice(button)), config.keys(button)) {
+        (_, Some(Some(keys)), _) => row(keys_text(keys), keys_label(keys)),
+        (_, Some(None), _) => row("normal".into(), normal()),
+        (Some(_), None, keys) => {
+            let general = keys.map_or(normal_job(button).into(), keys_label);
+            row(String::new(), format!("As in all apps: {general}"))
+        }
+        (None, None, Some(keys)) => row(keys_text(keys), keys_label(keys)),
+        (None, None, None) => row(String::new(), normal()),
+    }
+}
+
+/// One line about an app: `Back: Ctrl + C, Forward: normal`.
+fn app_summary(app: &App) -> String {
+    if !app.enabled {
+        return "No remapping".into();
+    }
+    let own: Vec<String> = BUTTONS
+        .into_iter()
+        .filter_map(|button| {
+            let name = match button {
+                Button::Middle => "Wheel",
+                Button::Back => "Back",
+                Button::Forward => "Forward",
+            };
+            let keys = app.choice(button)?.as_ref().map_or("normal".into(), |k| keys_label(k));
+            Some(format!("{name}: {keys}"))
+        })
+        .collect();
+    if own.is_empty() { "As in all apps".into() } else { own.join(", ") }
+}
+
 fn show_buttons(window: &MainWindow) {
     let config = system::load_buttons();
-    let row = |button| match config.keys(button) {
-        Some(keys) => ButtonRow { keys: keys_text(keys).into(), label: keys_label(keys).into() },
-        None => ButtonRow { keys: "".into(), label: "Normal".into() },
-    };
-    let rows: Vec<ButtonRow> = BUTTONS.into_iter().map(row).collect();
+    let app = config.app(&window.get_app());
+    if app.is_none() {
+        window.set_app("".into());
+    }
+    let rows: Vec<ButtonRow> = BUTTONS.into_iter().map(|b| button_row(&config, app, b)).collect();
+    let apps: Vec<AppRow> = config
+        .apps
+        .iter()
+        .map(|a| AppRow { exe: (&a.exe).into(), name: (&a.name).into(), summary: app_summary(a).into() })
+        .collect();
+    // Only real changes are shown, so that a control being used keeps its focus.
     if !window.get_buttons().iter().eq(rows.iter().cloned()) {
         window.set_buttons(ModelRc::new(VecModel::from(rows)));
     }
+    if !window.get_apps().iter().eq(apps.iter().cloned()) {
+        window.set_apps(ModelRc::new(VecModel::from(apps)));
+    }
+    window.set_app_name(app.map(|a| a.name.as_str()).unwrap_or_default().into());
+    window.set_app_remap(app.is_some_and(|a| a.enabled));
     window.set_remap(config.enabled);
     window.set_autostart(system::autostart_enabled());
+}
+
+/// Gives a button a new job, for all apps or the app being edited. Takes the texts that
+/// `ButtonRow` uses.
+fn set_button(config: &mut Config, app: &str, button: Button, keys: &str) {
+    let parsed = parse_keys(keys).ok();
+    match config.app_mut(app) {
+        Some(app) => app.set(button, if keys.is_empty() { None } else { Some(parsed) }),
+        None if app.is_empty() => config.set(button, parsed),
+        None => {} // removed in the meantime
+    }
 }
 
 fn change_buttons(window: &slint::Weak<MainWindow>, change: impl FnOnce(&mut Config)) {
@@ -254,6 +322,16 @@ fn change_buttons(window: &slint::Weak<MainWindow>, change: impl FnOnce(&mut Con
     }
 }
 
+/// Adds an app and opens its choices.
+fn add_app(window: &slint::Weak<MainWindow>, program: Program) {
+    change_buttons(window, |c| {
+        c.add_app(&program.exe, &program.name);
+    });
+    if let Some(window) = window.upgrade() {
+        window.invoke_show_app(program.exe.into());
+    }
+}
+
 fn connect_buttons(window: &MainWindow) {
     window.on_toggle_remap({
         let window = window.as_weak();
@@ -261,10 +339,65 @@ fn connect_buttons(window: &MainWindow) {
     });
     window.on_set_button({
         let window = window.as_weak();
-        // Empty text gives the button its normal job back.
         move |index, keys| {
-            let keys = if keys.is_empty() { None } else { parse_keys(&keys).ok() };
-            change_buttons(&window, |c| c.set(BUTTONS[index as usize], keys));
+            let app = window.upgrade().map(|w| w.get_app()).unwrap_or_default();
+            change_buttons(&window, |c| set_button(c, &app, BUTTONS[index as usize], &keys));
+        }
+    });
+    window.on_open_app({
+        let window = window.as_weak();
+        move |exe| {
+            if let Some(window) = window.upgrade() {
+                window.set_app(exe);
+                show_buttons(&window);
+            }
+        }
+    });
+    window.on_toggle_app({
+        let window = window.as_weak();
+        move || {
+            let exe = window.upgrade().map(|w| w.get_app()).unwrap_or_default();
+            change_buttons(&window, |c| {
+                if let Some(app) = c.app_mut(&exe) {
+                    app.enabled = !app.enabled;
+                }
+            });
+        }
+    });
+    window.on_remove_app({
+        let window = window.as_weak();
+        move || {
+            let exe = window.upgrade().map(|w| w.get_app()).unwrap_or_default();
+            change_buttons(&window, |c| c.apps.retain(|a| a.exe != exe.as_str()));
+        }
+    });
+    window.on_list_programs({
+        let window = window.as_weak();
+        move || {
+            let Some(window) = window.upgrade() else { return };
+            let config = system::load_buttons();
+            let programs: Vec<AppRow> = apps::running()
+                .into_iter()
+                .filter(|p| p.exe != "openm68.exe" && config.app(&p.exe).is_none())
+                .map(|p| AppRow { exe: p.exe.into(), name: p.name.into(), summary: "".into() })
+                .collect();
+            window.set_programs(ModelRc::new(VecModel::from(programs)));
+        }
+    });
+    window.on_add_app({
+        let window = window.as_weak();
+        move |exe, name| add_app(&window, Program { exe: exe.into(), name: name.into() })
+    });
+    window.on_browse_app({
+        let window = window.as_weak();
+        move || {
+            // On its own thread, because the dialog blocks. It disables the window meanwhile.
+            let window = window.clone();
+            std::thread::spawn(move || {
+                if let Some(program) = apps::browse(system::settings_window()) {
+                    let _ = window.upgrade_in_event_loop(move |w| add_app(&w.as_weak(), program));
+                }
+            });
         }
     });
     // The keys are read from Windows rather than from key events, because those carry the
@@ -287,7 +420,7 @@ fn connect_buttons(window: &MainWindow) {
                     shown.set_recording(-1);
                 }
                 if let Recorded::Keys(keys) = result {
-                    change_buttons(&window, |c| c.set(BUTTONS[index as usize], Some(keys)));
+                    shown.invoke_set_button(index, keys_text(&keys).into());
                 }
             });
         }

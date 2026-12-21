@@ -10,4 +10,6 @@ pub mod update;
 #[cfg(windows)]
 pub mod hid;
 #[cfg(all(windows, feature = "gui"))]
+pub mod apps;
+#[cfg(all(windows, feature = "gui"))]
 pub mod hook;

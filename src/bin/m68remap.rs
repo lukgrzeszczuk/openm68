@@ -4,8 +4,9 @@
 
 #[cfg(windows)]
 mod test {
+    use m68::apps;
     use m68::hook::{is_m68, Hook};
-    use m68::remap::parse_rule;
+    use m68::remap::{parse_rule, Config};
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::time::{Duration, Instant};
     use std::{mem, ptr, thread};
@@ -72,7 +73,11 @@ mod test {
     }
 
     fn start(rule: &str, ours: fn(&str) -> bool) -> Result<Hook, String> {
-        Hook::start(vec![parse_rule(rule)?], ours)
+        Hook::start(config(rule)?, ours)
+    }
+
+    fn config(rule: &str) -> Result<Config, String> {
+        Ok(Config { rules: vec![parse_rule(rule)?], ..Config::default() })
     }
 
     /// Synthetic input has no device, so its name is empty.
@@ -133,7 +138,67 @@ mod test {
 
         press(window, true);
         press(window, false);
-        check("the button is normal again afterwards", arrived() == 2 && !pressed(F24))
+        check("the button is normal again afterwards", arrived() == 2 && !pressed(F24))?;
+        profiles(window)
+    }
+
+    /// Switches between the app in front, which is probably a terminal, and this test's own
+    /// window, which has remapping off.
+    fn profiles(window: isize) -> Result<(), String> {
+        let arrived = || ARRIVED.swap(0, Ordering::SeqCst);
+        let before = unsafe { GetForegroundWindow() } as isize;
+        let other = apps::exe_of(before as HWND);
+        println!("       in front: {other:?}; {} apps have a window", apps::running().len());
+        let own = apps::exe_of(window as HWND).unwrap_or_default();
+        check("programs are recognised", own == "m68remap.exe" && other.as_ref().is_some_and(|o| *o != own))?;
+
+        let mut config = config("back=f24")?;
+        config.add_app(&own, "This test").enabled = false;
+        let hook = Hook::start(config.clone(), synthetic)?;
+        check("an app without choices uses the ones for all apps", holds(window, 3) && arrived() == 0)?;
+
+        // Hold the button while switching: the key must be let go of.
+        press(window, true);
+        let held = is_down(F24);
+        activate(window);
+        let front = unsafe { GetForegroundWindow() } as isize == window;
+        check("the test window came to the front", front)?;
+        check("switching to an app without remapping lets go of the key", held && !is_down(F24))?;
+        press(window, false);
+        pressed(F24);
+        arrived();
+        press(window, true);
+        press(window, false);
+        check("and its buttons are normal", arrived() == 2 && !pressed(F24))?;
+
+        unsafe { SetForegroundWindow(before as HWND) };
+        thread::sleep(Duration::from_millis(400));
+        check("remapping resumes after switching back", holds(window, 3) && arrived() == 0)?;
+        drop(hook);
+
+        config.app_mut(&own).ok_or("lost the app")?.enabled = true;
+        config.set(m68::remap::Button::Back, None);
+        config.app_mut(&own).ok_or("lost the app")?.set(m68::remap::Button::Back, Some(Some(vec![F24 as u16])));
+        let hook = Hook::start(config, synthetic)?;
+        press(window, true);
+        press(window, false);
+        let elsewhere = arrived() == 2 && !pressed(F24);
+        activate(window);
+        let ok = elsewhere && holds(window, 3) && arrived() == 0;
+        unsafe { SetForegroundWindow(before as HWND) };
+        drop(hook);
+        check("an app can have remapping of its own", ok)
+    }
+
+    /// Brings the test window to the front with a real click on it.
+    fn activate(window: isize) {
+        unsafe {
+            let style = GetWindowLongW(window as HWND, GWL_EXSTYLE);
+            SetWindowLongW(window as HWND, GWL_EXSTYLE, style & !(WS_EX_NOACTIVATE as i32));
+        }
+        send_mouse(0, MOUSEEVENTF_LEFTDOWN, 0);
+        send_mouse(0, MOUSEEVENTF_LEFTUP, 0);
+        thread::sleep(Duration::from_millis(400)); // the hook looks four times a second
     }
 
     fn holds(window: isize, clicks: u32) -> bool {

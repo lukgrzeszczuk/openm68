@@ -8,10 +8,18 @@ export struct StageRow {
     y: int,
 }
 
-// What a mouse button does. `keys` is empty while it has its normal job.
+// What a mouse button does. `keys` is empty for its normal job, or, in the choices for one app,
+// for the same as in all apps; `normal` is its normal job there.
 export struct ButtonRow {
     keys: string,
     label: string,
+}
+
+// An app with its own choices, or one that can be added.
+export struct AppRow {
+    exe: string,
+    name: string,
+    summary: string,
 }
 
 struct Choice {
@@ -72,7 +80,7 @@ component StackedRow inherits Card {
 // One mouse button: what it does now, and the choices when opened.
 component ButtonCard inherits Card {
     in property <string> title;
-    in property <string> normal;
+    in property <bool> for-app;
     in property <ButtonRow> button;
     in property <bool> open;
     in property <bool> recording;
@@ -81,7 +89,8 @@ component ButtonCard inherits Card {
     callback record();
     callback stop-recording();
     property <[[Choice]]> choices: [
-        [{ text: "Normal", keys: "" }, { text: "Nothing", keys: "none" }],
+        for-app ? [{ text: "As in all apps", keys: "" }, { text: "Normal", keys: "normal" }, { text: "Nothing", keys: "none" }]
+            : [{ text: "Normal", keys: "" }, { text: "Nothing", keys: "none" }],
         [{ text: "Copy", keys: "ctrl+c" }, { text: "Paste", keys: "ctrl+v" }, { text: "Undo", keys: "ctrl+z" }],
         [{ text: "Play / pause", keys: "play" }, { text: "Previous track", keys: "previous" }, { text: "Next track", keys: "next" }],
         [{ text: "Mute", keys: "mute" }, { text: "Volume down", keys: "volumedown" }, { text: "Volume up", keys: "volumeup" }],
@@ -97,7 +106,7 @@ component ButtonCard inherits Card {
                 horizontal-stretch: 1;
                 spacing: 2px;
                 Label { text: title; }
-                Note { text: button.keys == "" ? normal : button.label; }
+                Note { text: button.label; }
             }
             VerticalLayout {
                 alignment: center;
@@ -179,6 +188,15 @@ export component MainWindow inherits Window {
     // Wheel button, Back and Forward, in the order of remap::BUTTONS.
     in property <[ButtonRow]> buttons;
     in property <bool> remap;
+    // Apps with their own choices, and the one being edited: its file name, or empty for the
+    // choices for all apps.
+    in property <[AppRow]> apps;
+    in-out property <string> app;
+    in property <string> app-name;
+    in property <bool> app-remap;
+    // Running programs to add, while choosing one.
+    in property <[AppRow]> programs;
+    in-out property <bool> adding;
     // The button whose new keys are being recorded, or -1.
     in-out property <int> recording: -1;
     in property <int> revision;
@@ -220,6 +238,12 @@ export component MainWindow inherits Window {
     callback toggle-remap();
     callback set-button(int, string);
     callback record(int);
+    callback open-app(string);
+    callback toggle-app();
+    callback remove-app();
+    callback list-programs();
+    callback add-app(string, string);
+    callback browse-app();
     callback undo();
     callback retry();
     callback dismiss();
@@ -236,6 +260,16 @@ export component MainWindow inherits Window {
     property <int> open-button: -1;
     property <bool> help-open;
     property <bool> confirm-restore;
+
+    function reset-buttons() {
+        root.recording = -1;
+        open-button = -1;
+    }
+    public function show-app(exe: string) {
+        reset-buttons();
+        adding = false;
+        root.open-app(exe);
+    }
 
     forward-focus: keys;
     keys := FocusScope {
@@ -543,7 +577,7 @@ export component MainWindow inherits Window {
                     padding: 16px;
                     spacing: 12px;
                     alignment: start;
-                    SettingRow {
+                    if app == "": SettingRow {
                         title: "Remap buttons";
                         note: "Works wirelessly too, while OpenM68 is running, and only for this mouse";
                         Toggle {
@@ -552,32 +586,145 @@ export component MainWindow inherits Window {
                             activated => { root.toggle-remap(); }
                         }
                     }
-                    for button[i] in buttons: ButtonCard {
-                        title: ["Wheel button", "Back button", "Forward button"][i];
-                        normal: ["Normal: middle click", "Normal: go back", "Normal: go forward"][i];
-                        button: button;
-                        open: open-button == i;
-                        recording: root.recording == i;
-                        toggle => {
-                            root.recording = -1;
-                            open-button = open-button == i ? -1 : i;
+                    if app != "": HorizontalLayout {
+                        spacing: 12px;
+                        Btn {
+                            text: "\u{2190} All apps";
+                            label: "Back to all apps";
+                            activated => { root.show-app(""); }
                         }
-                        choose(keys) => {
-                            root.recording = -1;
-                            root.set-button(i, keys);
+                        Label {
+                            text: app-name;
+                            font-size: 16px;
+                            font-weight: 600;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                            accessible-role: text;
                         }
-                        record => {
-                            root.recording = i;
-                            root.record(i);
+                        Btn {
+                            text: "Remove";
+                            label: "Remove " + app-name + " and its choices";
+                            activated => {
+                                root.reset-buttons();
+                                root.remove-app();
+                            }
                         }
-                        stop-recording => {
-                            if (root.recording == i) {
+                    }
+                    if app != "": SettingRow {
+                        title: "Remap buttons in this app";
+                        note: !remap ? "Remapping is off for all apps now"
+                            : "Turn off for games that do not allow remapping. It then stops completely while the game is in front";
+                        Toggle {
+                            label: "Remap buttons in " + app-name;
+                            checked: app-remap;
+                            activated => { root.toggle-app(); }
+                        }
+                    }
+                    if app == "" || app-remap: VerticalLayout {
+                        spacing: 12px;
+                        for button[i] in buttons: ButtonCard {
+                            title: ["Wheel button", "Back button", "Forward button"][i];
+                            for-app: app != "";
+                            button: button;
+                            open: open-button == i;
+                            recording: root.recording == i;
+                            toggle => {
                                 root.recording = -1;
+                                open-button = open-button == i ? -1 : i;
+                            }
+                            choose(keys) => {
+                                root.recording = -1;
+                                root.set-button(i, keys);
+                            }
+                            record => {
+                                root.recording = i;
+                                root.record(i);
+                            }
+                            stop-recording => {
+                                if (root.recording == i) {
+                                    root.recording = -1;
+                                }
+                            }
+                        }
+                    }
+                    if app == "": VerticalLayout {
+                        spacing: 12px;
+                        padding-top: 8px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Label {
+                                    text: "Apps";
+                                    font-weight: 600;
+                                }
+                                Note { text: "Other choices while an app is in front, or no remapping in a game"; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                Btn {
+                                    text: adding ? "Cancel" : "+ Add app";
+                                    label: adding ? "Cancel adding an app" : "Add an app with its own choices";
+                                    activated => {
+                                        root.reset-buttons();
+                                        if (!adding) {
+                                            root.list-programs();
+                                        }
+                                        adding = !adding;
+                                    }
+                                }
+                            }
+                        }
+                        if adding: Card {
+                            VerticalLayout {
+                                padding: 12px;
+                                padding-left: 16px;
+                                spacing: 8px;
+                                Label { text: programs.length == 0 ? "No other app has a window open" : "Choose an app that is open now"; }
+                                for program in programs: HorizontalLayout {
+                                    spacing: 12px;
+                                    Label {
+                                        text: program.name;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Note {
+                                        text: program.exe;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: right;
+                                        wrap: no-wrap;
+                                    }
+                                    Btn {
+                                        text: "Add";
+                                        label: "Add " + program.name;
+                                        activated => { root.add-app(program.exe, program.name); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Btn {
+                                        text: "Browse...";
+                                        label: "Browse for a program file";
+                                        activated => { root.browse-app(); }
+                                    }
+                                }
+                            }
+                        }
+                        for row in apps: SettingRow {
+                            title: row.name;
+                            note: row.summary;
+                            Btn {
+                                text: "Change";
+                                label: "Change " + row.name + ", now " + row.summary;
+                                activated => { root.show-app(row.exe); }
                             }
                         }
                     }
                     if !autostart: Note { text: "OpenM68 does not start with Windows, so after a restart the buttons are normal until you open it. You can change that on the App page."; }
-                    Note { text: "Playing games? Some do not allow remapping: switch it off here or in the tray menu first. Many games also still see the original button, so leave it unassigned in the game."; }
+                    if app == "": Note { text: "Playing games? Some do not allow remapping: add those under Apps and turn it off there. Many games also still see the original button, so leave it unassigned in the game."; }
                 }
             }
 

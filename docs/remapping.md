@@ -46,12 +46,29 @@ about 8000 moves per second. Windows 11, four runs.
 - The left and right buttons cannot be remapped.
 - Unknown mouse: do nothing.
 
+## Choices for each app (2026-12-21)
+
+An app is known by its file name, so an update or another folder makes no difference. Each button
+can have its own job there, its normal job, or the same as in all apps. Remapping can also be off
+in an app.
+
+- **Which app is in front** is looked up four times a second, and again at each press of a wheel,
+  Back or Forward button. Windows can report changes itself (`EVENT_SYSTEM_FOREGROUND`), but it
+  left one out in every test run, also for a separate program that was listening.
+- **When the app in front has no remapped buttons**, the hook and Raw Input are removed, so within
+  a quarter of a second nothing of ours watches the mouse or slows it down. A key held by a button
+  is let go of.
+- **Store apps** run inside `ApplicationFrameHost.exe`; the app itself is looked up in there. Not
+  tested yet.
+- **The file:** `buttons.txt` has lines starting with `app` and a tab for these choices. Version
+  0.4.0 skips them, but drops them when it saves a change.
+
 ## Limits to tell users
 
 - Works only while OpenM68 is running.
 - Probably not while a program running as administrator is in front (not tested).
 - Some games forbid or block remapping and macros. No reliable list was found, so the app
-  warns, and has an off switch on the Buttons page and in the tray menu.
+  warns, and can be switched off for one app, on the Buttons page or in the tray menu.
 
 ## Checked (2026-12-21)
 
@@ -62,6 +79,10 @@ about 8000 moves per second. Windows 11, four runs.
       replaced, and stopping lets go of held keys
 - [x] The Buttons page: presets, recording a shortcut, Esc, and the off switch
 - [x] The finished app with the real mouse, checked by the user
+- [x] `m68remap`, choices for each app: switching to an app without remapping lets go of a held key
+      and leaves its buttons normal, remapping resumes afterwards, and an app can have its own
+- [x] The Apps list: adding a running app or a program file, changing, switching off and removing
+- [ ] Choices for each app with the real mouse, a Store app and a full-screen game
 - [ ] A real second mouse
 - [ ] Movement at 8000 Hz with the hook running, compared using `m68rate`
 - [ ] A program running as administrator in front

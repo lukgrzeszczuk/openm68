@@ -108,9 +108,9 @@ pub fn run() {
 /// Starts, changes or stops button remapping to match the saved choices.
 fn apply_buttons() {
     HOOK.take(); // the old one must be gone first
-    let rules = system::load_buttons().active().to_vec();
-    if !rules.is_empty() {
-        HOOK.set(Hook::start(rules, is_m68).ok());
+    let config = system::load_buttons();
+    if config.enabled && config.has_rules() {
+        HOOK.set(Hook::start(config, is_m68).ok());
     }
 }
 
@@ -264,7 +264,7 @@ unsafe fn show_menu(window: HWND) {
         AppendMenuW(menu, MF_STRING, UPDATE, wide(&format!("Update to {version}...")).as_ptr());
     }
     let mut buttons = system::load_buttons();
-    if !buttons.rules.is_empty() {
+    if buttons.has_rules() {
         let checked = if buttons.enabled { MF_CHECKED } else { 0 };
         AppendMenuW(menu, MF_STRING | checked, REMAP, wide("Remap buttons").as_ptr());
     }

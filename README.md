@@ -15,7 +15,8 @@ The mouse has no official software; OpenM68 lets you change its saved settings f
   the mouse reports at most 1000 Hz)
 - Scroll acceleration on or off
 - MotionSync on or off
-- Remap the wheel, Back and Forward buttons to keys, shortcuts or media keys, also over wireless
+- Remap the wheel, Back and Forward buttons to keys, shortcuts or media keys, also over wireless,
+  with different choices for each app or none in a game
 - Shows the mouse's firmware version and battery level (in the window and the tray tooltip)
 - Backs up your original settings before the first change, with a one-click restore
 - Updates itself from GitHub with one click, if you want
@@ -30,8 +31,8 @@ about 6 MB more while the settings window is open.
   saved on the mouse and keep working wirelessly. The wireless receiver does not pass
   settings to the mouse; see [docs/protocol.md](docs/protocol.md).
 - Button remapping happens on the PC, so it works only while OpenM68 is running. Some games do not
-  allow it, and many still see the original button; switch it off on the Buttons page or in the
-  tray menu. See [docs/remapping.md](docs/remapping.md).
+  allow it, and many still see the original button; switch it off for them under Apps on the
+  Buttons page. See [docs/remapping.md](docs/remapping.md).
 - The switch under the mouse chooses what the mouse's own button adjusts: CPI (pointer speed),
   PR (polling rate) or DT (debounce). Debounce can only be changed there, and so can the
   lift-off distance (1 or 2 mm), which uses one of the mouse's button combinations.
@@ -99,7 +100,7 @@ pushed, and then signed by hand; see [docs/updates.md](docs/updates.md).
 | `src/mouse.rs` | Reading and changing settings safely, with tests |
 | `src/window.rs`, `ui/` | Settings window ([Slint](https://slint.dev)) |
 | `src/tray.rs` | Notification area icon |
-| `src/remap.rs`, `src/hook.rs` | Button remapping (Windows mouse hook and Raw Input) |
+| `src/remap.rs`, `src/hook.rs`, `src/apps.rs` | Button remapping (Windows mouse hook and Raw Input), and the app in front |
 | `src/update.rs`, `src/updater.rs` | Finding, checking and installing new versions |
 | `src/rate.rs`, `src/bin/m68rate.rs` | Report-rate measurement (Windows Raw Input) |
 | `docs/` | Protocol notes, updates and releases, project plan and design research |

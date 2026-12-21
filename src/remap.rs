@@ -19,6 +19,10 @@ impl Button {
             Button::Forward => "forward",
         }
     }
+
+    fn from_name(name: &str) -> Option<Button> {
+        BUTTONS.into_iter().find(|b| b.name() == name)
+    }
 }
 
 /// A button and the Windows virtual-key codes it presses, modifiers first. Without keys the
@@ -29,18 +33,48 @@ pub struct Rule {
     pub keys: Vec<u16>,
 }
 
-/// The saved choices. `buttons.txt` has one `button=keys` line for each remapped button.
+/// Choices for one app, used while it is in front.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct App {
+    /// File name in lower case, such as `chrome.exe`.
+    pub exe: String,
+    /// For people, such as `Google Chrome`.
+    pub name: String,
+    pub enabled: bool,
+    /// Buttons that differ from the choices for all apps. `None` is the button's normal job.
+    pub buttons: Vec<(Button, Option<Vec<u16>>)>,
+}
+
+impl App {
+    /// `None` means that this app has no choice of its own for the button.
+    pub fn choice(&self, button: Button) -> Option<&Option<Vec<u16>>> {
+        self.buttons.iter().find(|b| b.0 == button).map(|b| &b.1)
+    }
+
+    pub fn set(&mut self, button: Button, choice: Option<Option<Vec<u16>>>) {
+        self.buttons.retain(|b| b.0 != button);
+        self.buttons.extend(choice.map(|c| (button, c)));
+    }
+}
+
+/// The saved choices. `buttons.txt` has a `button=keys` line for each remapped button. Lines
+/// for one app have four parts with tabs between them, because file names can contain anything
+/// else, and because version 0.4.0 skips such lines: `app`, the file name, what, and the value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     pub enabled: bool,
+    /// For all apps without a choice of their own.
     pub rules: Vec<Rule>,
+    pub apps: Vec<App>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: true, rules: Vec::new() }
+        Config { enabled: true, rules: Vec::new(), apps: Vec::new() }
     }
 }
+
+const NORMAL: &str = "normal";
 
 impl Config {
     /// Lines that make no sense, for example from a later version, are skipped.
@@ -49,6 +83,22 @@ impl Config {
         for line in text.lines() {
             if let Some(value) = line.strip_prefix("enabled=") {
                 config.enabled = value.trim() != "0";
+            } else if let ["app", exe, what, value] = line.split('\t').collect::<Vec<_>>()[..] {
+                let app = config.add_app(exe, exe);
+                match what {
+                    "name" => app.name = value.into(),
+                    "remap" => app.enabled = value != "0",
+                    _ if value == NORMAL => {
+                        if let Some(button) = Button::from_name(what) {
+                            app.set(button, Some(None));
+                        }
+                    }
+                    _ => {
+                        if let (Some(button), Ok(keys)) = (Button::from_name(what), parse_keys(value)) {
+                            app.set(button, Some(Some(keys)));
+                        }
+                    }
+                }
             } else if let Ok(rule) = parse_rule(line) {
                 config.set(rule.button, Some(rule.keys));
             }
@@ -60,6 +110,14 @@ impl Config {
         let mut text = format!("enabled={}\n", self.enabled as u8);
         for rule in &self.rules {
             text += &format!("{}={}\n", rule.button.name(), keys_text(&rule.keys));
+        }
+        for app in &self.apps {
+            let mut line = |what: &str, value: &str| text += &format!("app\t{}\t{what}\t{value}\n", app.exe);
+            line("name", &app.name);
+            line("remap", if app.enabled { "1" } else { "0" });
+            for (button, keys) in &app.buttons {
+                line(button.name(), &keys.as_ref().map_or(NORMAL.into(), |k| keys_text(k)));
+            }
         }
         text
     }
@@ -76,9 +134,41 @@ impl Config {
         self.rules.iter().find(|r| r.button == button).map(|r| r.keys.as_slice())
     }
 
-    /// The rules to apply now.
-    pub fn active(&self) -> &[Rule] {
-        if self.enabled { &self.rules } else { &[] }
+    pub fn app(&self, exe: &str) -> Option<&App> {
+        self.apps.iter().find(|a| a.exe == exe)
+    }
+
+    pub fn app_mut(&mut self, exe: &str) -> Option<&mut App> {
+        self.apps.iter_mut().find(|a| a.exe == exe)
+    }
+
+    /// Adds an app, or returns the one that is there already.
+    pub fn add_app(&mut self, exe: &str, name: &str) -> &mut App {
+        let clean = |text: &str| text.replace(['\t', '\r', '\n'], " ");
+        let exe = clean(exe).to_lowercase();
+        let i = self.apps.iter().position(|a| a.exe == exe).unwrap_or_else(|| {
+            self.apps.push(App { exe, name: clean(name), enabled: true, buttons: Vec::new() });
+            self.apps.len() - 1
+        });
+        &mut self.apps[i]
+    }
+
+    /// The rules while this app is in front. `None` is an app that could not be identified.
+    pub fn rules_for(&self, exe: Option<&str>) -> Vec<Rule> {
+        let app = exe.and_then(|e| self.app(e));
+        if !self.enabled || app.is_some_and(|a| !a.enabled) {
+            return Vec::new();
+        }
+        let keys = |button| match app.and_then(|a| a.choice(button)) {
+            Some(choice) => choice.clone(),
+            None => self.keys(button).map(Into::into),
+        };
+        BUTTONS.into_iter().filter_map(|button| Some(Rule { button, keys: keys(button)? })).collect()
+    }
+
+    /// Whether any button is remapped anywhere, also while `enabled` is off.
+    pub fn has_rules(&self) -> bool {
+        !self.rules.is_empty() || self.apps.iter().any(|a| a.enabled && a.buttons.iter().any(|b| b.1.is_some()))
     }
 }
 
@@ -98,29 +188,24 @@ pub enum Action {
 
 #[derive(Default)]
 pub struct Remapper {
-    rules: Vec<Rule>,
     /// Buttons whose press was replaced, so their release must be too.
     held: Vec<Rule>,
 }
 
 impl Remapper {
-    pub fn new(rules: Vec<Rule>) -> Self {
-        Self { rules, held: Vec::new() }
-    }
-
-    /// `ours` says whether the event came from the M68 Pro. A release follows what its
-    /// press did, whatever `ours` says, so no key can stay down.
-    pub fn handle(&mut self, button: Button, down: bool, ours: bool) -> Action {
+    /// `rules` are the ones for this mouse and the app in front. A release follows what its
+    /// press did, whatever the rules are by then, so no key can stay down.
+    pub fn handle(&mut self, button: Button, down: bool, rules: &[Rule]) -> Action {
         if !down {
             return match self.held.iter().position(|r| r.button == button) {
                 Some(i) => Action::Release(reversed(self.held.remove(i).keys)),
                 None => Action::Pass,
             };
         }
-        if !ours || self.held.iter().any(|r| r.button == button) {
+        if self.held.iter().any(|r| r.button == button) {
             return Action::Pass;
         }
-        match self.rules.iter().find(|r| r.button == button) {
+        match rules.iter().find(|r| r.button == button) {
             Some(rule) => {
                 let keys = rule.keys.clone();
                 let tap = keys.len() > 1;
@@ -147,9 +232,7 @@ fn reversed(mut keys: Vec<u16>) -> Vec<u16> {
 pub fn parse_rule(text: &str) -> Result<Rule, String> {
     let (button, keys) = text.split_once('=').ok_or(format!("'{text}' is not like back=ctrl+c"))?;
     let name = button.trim().to_lowercase();
-    let button = BUTTONS
-        .into_iter()
-        .find(|b| b.name() == name)
+    let button = Button::from_name(&name)
         .ok_or(format!("unknown button '{name}': use middle, back or forward"))?;
     Ok(Rule { button, keys: parse_keys(keys)? })
 }
@@ -308,8 +391,8 @@ impl Recorder {
 mod tests {
     use super::*;
 
-    fn remapper(rule: &str) -> Remapper {
-        Remapper::new(vec![parse_rule(rule).unwrap()])
+    fn rules(rule: &str) -> Vec<Rule> {
+        vec![parse_rule(rule).unwrap()]
     }
 
     #[test]
@@ -342,7 +425,7 @@ mod tests {
         config.enabled = false;
         assert_eq!(config.to_text(), "enabled=0\nback=ctrl+c\nforward=none\n");
         assert_eq!(Config::from_text(&config.to_text()), config);
-        assert!(config.active().is_empty());
+        assert!(config.rules_for(None).is_empty());
         assert_eq!(config.keys(Button::Middle), None);
         assert_eq!(config.keys(Button::Forward), Some(&[][..]));
     }
@@ -350,37 +433,81 @@ mod tests {
     #[test]
     fn skips_lines_it_does_not_know() {
         let config = Config::from_text("back=launch:calc\nwheel=x\n\nforward=f5\r\nforward=f6\n");
-        assert_eq!(config.active(), [Rule { button: Button::Forward, keys: vec![0x75] }]);
+        assert_eq!(config.rules_for(None), [Rule { button: Button::Forward, keys: vec![0x75] }]);
         assert_eq!(Config::from_text(""), Config::default());
     }
 
     #[test]
-    fn taps_shortcuts_and_holds_single_keys() {
-        let mut r = remapper("back=ctrl+c");
-        assert_eq!(r.handle(Button::Back, true, true), Action::Tap(vec![0xA2, 0x43]));
-        assert!(r.held[0].keys.is_empty());
-        assert_eq!(r.handle(Button::Back, false, true), Action::Release(vec![]));
-        assert_eq!(r.handle(Button::Back, false, true), Action::Pass);
+    fn apps_can_differ_from_the_choices_for_all_apps() {
+        let mut config = Config::default();
+        config.set(Button::Back, Some(vec![0x43]));
+        config.set(Button::Forward, Some(vec![0x56]));
+        let app = config.add_app("Chrome.exe", "Google\tChrome");
+        app.set(Button::Back, Some(None));
+        app.set(Button::Middle, Some(Some(vec![])));
+        config.add_app("game.exe", "A = Game").enabled = false;
+        config.add_app("game.exe", "again");
 
-        let mut r = remapper("forward=f13");
-        assert_eq!(r.handle(Button::Forward, true, true), Action::Press(vec![0x7C]));
-        assert_eq!(r.handle(Button::Forward, false, true), Action::Release(vec![0x7C]));
+        let config = Config::from_text(&config.to_text());
+        assert_eq!(config.apps.len(), 2);
+        assert_eq!(config.apps[0].name, "Google Chrome");
+        assert_eq!(config.apps[1].name, "A = Game");
+        let rule = |button, keys: &[u16]| Rule { button, keys: keys.into() };
+        let normal = [rule(Button::Back, &[0x43]), rule(Button::Forward, &[0x56])];
+        assert_eq!(config.rules_for(None), normal);
+        assert_eq!(config.rules_for(Some("other.exe")), normal);
+        assert_eq!(config.rules_for(Some("chrome.exe")), [rule(Button::Middle, &[]), rule(Button::Forward, &[0x56])]);
+        assert!(config.rules_for(Some("game.exe")).is_empty());
     }
 
     #[test]
-    fn leaves_other_mice_and_buttons_alone() {
-        let mut r = remapper("back=ctrl+c");
-        assert_eq!(r.handle(Button::Back, true, false), Action::Pass);
-        assert_eq!(r.handle(Button::Back, false, false), Action::Pass);
-        assert_eq!(r.handle(Button::Forward, true, true), Action::Pass);
+    fn knows_whether_anything_is_remapped() {
+        let mut config = Config::default();
+        config.add_app("a.exe", "A").set(Button::Back, Some(None));
+        assert!(!config.has_rules());
+        config.app_mut("a.exe").unwrap().set(Button::Back, Some(Some(vec![0x43])));
+        assert!(config.has_rules());
+        assert!(config.rules_for(None).is_empty());
+        config.app_mut("a.exe").unwrap().enabled = false;
+        assert!(!config.has_rules());
+    }
+
+    #[test]
+    fn version_0_4_0_skips_the_lines_for_apps() {
+        // It reads every line but `enabled=` as button=keys, so none of these may be that.
+        let mut config = Config::default();
+        config.add_app("back=a.exe", "back=b").set(Button::Back, Some(Some(vec![0x43])));
+        assert!(config.to_text().lines().skip(1).all(|line| parse_rule(line).is_err()));
+    }
+
+    #[test]
+    fn taps_shortcuts_and_holds_single_keys() {
+        let (mut r, copy) = (Remapper::default(), rules("back=ctrl+c"));
+        assert_eq!(r.handle(Button::Back, true, &copy), Action::Tap(vec![0xA2, 0x43]));
+        assert!(r.held[0].keys.is_empty());
+        assert_eq!(r.handle(Button::Back, false, &copy), Action::Release(vec![]));
+        assert_eq!(r.handle(Button::Back, false, &copy), Action::Pass);
+
+        let f13 = rules("forward=f13");
+        assert_eq!(r.handle(Button::Forward, true, &f13), Action::Press(vec![0x7C]));
+        assert_eq!(r.handle(Button::Forward, false, &f13), Action::Release(vec![0x7C]));
+    }
+
+    #[test]
+    fn leaves_other_buttons_alone() {
+        let (mut r, copy) = (Remapper::default(), rules("back=ctrl+c"));
+        assert_eq!(r.handle(Button::Back, true, &[]), Action::Pass);
+        assert_eq!(r.handle(Button::Back, false, &[]), Action::Pass);
+        assert_eq!(r.handle(Button::Forward, true, &copy), Action::Pass);
     }
 
     #[test]
     fn never_leaves_a_key_down() {
-        let mut r = remapper("back=shift");
-        r.handle(Button::Back, true, true);
-        assert_eq!(r.handle(Button::Back, false, false), Action::Release(vec![0xA0]));
-        r.handle(Button::Back, true, true);
+        let (mut r, shift) = (Remapper::default(), rules("back=shift"));
+        r.handle(Button::Back, true, &shift);
+        // The app in front changed before the button was released.
+        assert_eq!(r.handle(Button::Back, false, &[]), Action::Release(vec![0xA0]));
+        r.handle(Button::Back, true, &shift);
         assert_eq!(r.release_all(), vec![0xA0]);
         assert!(r.release_all().is_empty());
     }

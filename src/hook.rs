@@ -1,7 +1,9 @@
 //! Remaps mouse buttons with a Windows mouse hook. The hook is not told which mouse was used,
-//! so Raw Input, which reports the same clicks, supplies that. See `docs/remapping.md`.
+//! so Raw Input, which reports the same clicks, supplies that. While the app in front has no
+//! remapped buttons, neither of them runs. See `docs/remapping.md`.
 
-use crate::remap::{is_extended, key_codes, Action, Button, Remapper, Rule};
+use crate::apps;
+use crate::remap::{is_extended, key_codes, Action, Button, Config, Remapper, Rule};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{channel, Sender};
@@ -16,7 +18,7 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Input::{
     GetRawInputData, GetRawInputDeviceInfoW, RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE,
-    RAWINPUTHEADER, RIDEV_INPUTSINK, RIDI_DEVICENAME, RID_INPUT, RIM_TYPEMOUSE,
+    RAWINPUTHEADER, RIDEV_INPUTSINK, RIDEV_REMOVE, RIDI_DEVICENAME, RID_INPUT, RIM_TYPEMOUSE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -27,6 +29,11 @@ const LONGEST_WAIT: Duration = Duration::from_millis(20);
 /// Windows has removed the hook.
 const HOOK_LOST_MS: u32 = 500;
 const LOSE_HOOK: u32 = WM_APP + 1;
+/// Timers: a click the hook has not seen, and a regular look at the app in front. Windows can
+/// also report changes (EVENT_SYSTEM_FOREGROUND), but it leaves some out.
+const LOST: usize = 1;
+const LOOK: usize = 2;
+const LOOK_MS: u32 = 250;
 
 /// True for the M68 Pro, over the receiver or the cable.
 pub fn is_m68(device: &str) -> bool {
@@ -42,7 +49,7 @@ pub struct Hook {
 impl Hook {
     /// `ours` decides from a device name whether its buttons are remapped. The name is empty
     /// for input made by programs.
-    pub fn start(rules: Vec<Rule>, ours: fn(&str) -> bool) -> Result<Hook, String> {
+    pub fn start(config: Config, ours: fn(&str) -> bool) -> Result<Hook, String> {
         let (ready, started) = channel();
         let thread = thread::spawn(move || {
             // Keys are sent from another thread, so the hook can return at once.
@@ -53,7 +60,7 @@ impl Hook {
                 }
             });
             unsafe {
-                match set_up(rules, ours, keys) {
+                match set_up(config, ours, keys) {
                     Ok(()) => {
                         let _ = ready.send(Ok(GetCurrentThreadId()));
                         let mut msg: MSG = mem::zeroed();
@@ -102,6 +109,11 @@ struct RawButton {
 
 struct State {
     ours: fn(&str) -> bool,
+    config: Config,
+    /// The window in front and the rules for its app. The window is 0 until it is known.
+    front: (isize, Vec<Rule>),
+    /// True while the app in front has no rules, so that nothing watches the mouse.
+    paused: bool,
     remapper: Remapper,
     keys: Sender<(Vec<u16>, bool)>,
     /// Whether each device's buttons are remapped.
@@ -132,7 +144,7 @@ fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> Option<T> {
     STATE.with_borrow_mut(|s| s.as_mut().map(f))
 }
 
-unsafe fn set_up(rules: Vec<Rule>, ours: fn(&str) -> bool, keys: Sender<(Vec<u16>, bool)>) -> Result<(), String> {
+unsafe fn set_up(config: Config, ours: fn(&str) -> bool, keys: Sender<(Vec<u16>, bool)>) -> Result<(), String> {
     let instance = GetModuleHandleW(ptr::null());
     let name: Vec<u16> = "OpenM68Buttons\0".encode_utf16().collect();
     let class = WNDCLASSW {
@@ -150,7 +162,10 @@ unsafe fn set_up(rules: Vec<Rule>, ours: fn(&str) -> bool, keys: Sender<(Vec<u16
     }
     STATE.set(Some(State {
         ours,
-        remapper: Remapper::new(rules),
+        config,
+        front: (0, Vec::new()),
+        paused: true,
+        remapper: Remapper::default(),
         keys,
         devices: HashMap::new(),
         waiting: VecDeque::new(),
@@ -158,21 +173,69 @@ unsafe fn set_up(rules: Vec<Rule>, ours: fn(&str) -> bool, keys: Sender<(Vec<u16
         window: window as isize,
         hook: 0,
     }));
-    let mouse = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x02, dwFlags: RIDEV_INPUTSINK, hwndTarget: window };
-    if RegisterRawInputDevices(&mouse, 1, mem::size_of::<RAWINPUTDEVICE>() as u32) == 0 {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    // Try both now, so that a refusal is noticed whatever app is in front.
+    if !raw_input(window as isize) {
         return Err("Windows refused to pass mouse input to this program.".into());
     }
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     if !install() {
         return Err("Windows refused the mouse hook.".into());
     }
+    with_state(|s| s.paused = false);
+    SetTimer(window, LOOK, LOOK_MS, None);
+    look_at_front();
+
     Ok(())
+}
+
+/// Asks Windows for a copy of the mouse input, or stops that when `window` is 0.
+unsafe fn raw_input(window: isize) -> bool {
+    let flags = if window == 0 { RIDEV_REMOVE } else { RIDEV_INPUTSINK };
+    let mouse = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x02, dwFlags: flags, hwndTarget: window as HWND };
+    RegisterRawInputDevices(&mouse, 1, mem::size_of::<RAWINPUTDEVICE>() as u32) != 0
+}
+
+/// Finds the rules for the app in front, and pauses or resumes to match.
+unsafe fn look_at_front() {
+    let window = GetForegroundWindow() as isize;
+    // There is briefly no window in front while switching.
+    if window == 0 || with_state(|s| s.front.0) == Some(window) {
+        return;
+    }
+    let exe = apps::exe_of(window as HWND);
+    let change = with_state(|s| {
+        // An app that is not known yet is looked at again next time.
+        s.front = (if exe.is_some() { window } else { 0 }, s.config.rules_for(exe.as_deref()));
+        let pause = s.front.1.is_empty();
+        if mem::replace(&mut s.paused, pause) == pause {
+            return None;
+        }
+        s.waiting.clear();
+        s.late.clear();
+        let keys = if pause { s.remapper.release_all() } else { Vec::new() };
+        let _ = s.keys.send((keys, false));
+        let hook = if pause { mem::take(&mut s.hook) } else { 0 };
+        Some((pause, s.window, hook))
+    });
+    match change.flatten() {
+        Some((true, window, hook)) => {
+            UnhookWindowsHookEx(hook as HHOOK);
+            raw_input(0);
+            KillTimer(window as HWND, LOST);
+        }
+        Some((false, window, _)) => {
+            raw_input(window);
+            install();
+        }
+        None => {}
+    }
 }
 
 /// Removes the hook and lets go of every key. Dropping the state also ends the key thread.
 unsafe fn clean_up() {
     let Some(mut state) = STATE.take() else { return };
     UnhookWindowsHookEx(state.hook as HHOOK);
+    raw_input(0);
     let _ = state.keys.send((state.remapper.release_all(), false));
     DestroyWindow(state.window as HWND);
 }
@@ -191,10 +254,11 @@ unsafe fn install() -> bool {
 unsafe extern "system" fn handle(window: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
         WM_INPUT => received(l as HRAWINPUT),
+        WM_TIMER if w == LOOK => look_at_front(),
         WM_TIMER => {
             KillTimer(window, w);
             let lost = with_state(|s| {
-                let lost = !s.waiting.is_empty();
+                let lost = !s.waiting.is_empty() && !s.paused;
                 s.waiting.clear();
                 lost
             });
@@ -235,7 +299,7 @@ unsafe fn received(input: HRAWINPUT) {
                 return;
             }
             s.waiting.push_back(RawButton { button, down, device: raw.header.hDevice as usize });
-            SetTimer(s.window as HWND, 1, HOOK_LOST_MS, None);
+            SetTimer(s.window as HWND, LOST, HOOK_LOST_MS, None);
         });
     }
 }
@@ -277,6 +341,9 @@ unsafe fn on_button(button: Button, down: bool) -> bool {
         }
         MsgWaitForMultipleObjectsEx(0, ptr::null(), left, QS_RAWINPUT, MWMO_INPUTAVAILABLE);
     };
+    if down {
+        look_at_front(); // normally known already
+    }
     with_state(|s| {
         let ours = match found {
             Some(raw) => {
@@ -288,7 +355,8 @@ unsafe fn on_button(button: Button, down: bool) -> bool {
                 false
             }
         };
-        match s.remapper.handle(button, down, ours) {
+        let rules = if ours { s.front.1.as_slice() } else { &[] };
+        match s.remapper.handle(button, down, rules) {
             Action::Pass => false,
             Action::Tap(keys) => {
                 let up = keys.iter().rev().copied().collect();

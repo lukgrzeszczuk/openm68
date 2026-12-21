@@ -49,7 +49,8 @@ Protocol details and test results are in [protocol.md](protocol.md).
    only). See `protocol.md`, "On/off options".
 5. **Version 2: remapping and macros on the PC.** The mouse cannot do this itself (see
    `protocol.md`, "Button entries"). Remapping with a mouse hook is built (2026-12-21),
-   for 0.4.0; see [remapping.md](remapping.md). Macros and app profiles are next.
+   for 0.4.0; see [remapping.md](remapping.md). Choices for each app are built too, for the
+   version after it. Macros are next.
 
 ## Features
 
@@ -66,7 +67,7 @@ Protocol details and test results are in [protocol.md](protocol.md).
 | Mouse | Debounce and lift-off (1/2 mm) | No USB command; changed only on the mouse (switch position DT, button combination) |
 | PC | Button remapping | In the app (wheel button, Back and Forward), also over wireless |
 | PC | Macros | Feasible, also over wireless |
-| PC | Automatic per-app profiles | Feasible; on-mouse settings change only while on the cable |
+| PC | Automatic per-app profiles | Built for the buttons, not released yet. On-mouse settings could change only while on the cable |
 
 PC features work only while the app is running.
 
@@ -118,7 +119,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 - [x] Button remapping: wheel button, Back and Forward (2026-12-21, for 0.4.0)
 - [ ] Macros
-- [ ] Profiles that switch with the active app
+- [x] Button choices that switch with the app in front (2026-12-21, not released yet)
 
 ### 5. App version 3: polish
 
