@@ -3,10 +3,12 @@
 use m68::backup::{data_dir, from_text, to_text};
 use m68::protocol::Settings;
 use m68::remap::Config;
+use m68::store;
 use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use std::{fs, ptr, thread};
+use std::{fs, io, ptr, thread};
 use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, HANDLE, HWND, SYSTEMTIME, WAIT_OBJECT_0,
 };
@@ -245,12 +247,20 @@ pub fn load_battery() -> Option<(u8, String)> {
     Some((level, when))
 }
 
-pub fn load_buttons() -> Config {
-    load("buttons.txt").map(|t| Config::from_text(&t)).unwrap_or_default()
+/// The button choices. An error means that there may be some, so they must not be replaced.
+pub fn load_buttons() -> io::Result<Config> {
+    Ok(store::read(&buttons_file()?)?.map(|t| Config::from_text(&t)).unwrap_or_default())
 }
 
-pub fn save_buttons(config: &Config) {
-    save("buttons.txt", &config.to_text());
+/// Changes the saved button choices, unless they cannot be read or written.
+pub fn change_buttons(change: impl FnOnce(&mut Config)) -> io::Result<()> {
+    let mut config = load_buttons()?;
+    change(&mut config);
+    store::write(&buttons_file()?, &config.to_text())
+}
+
+fn buttons_file() -> io::Result<PathBuf> {
+    Ok(data_dir().ok_or(io::ErrorKind::NotFound)?.join("buttons.txt"))
 }
 
 fn now() -> String {

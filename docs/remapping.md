@@ -62,6 +62,9 @@ in an app.
   tested yet.
 - **The file:** `buttons.txt` has lines starting with `app` and a tab for these choices. Version
   0.4.0 skips them, but drops them when it saves a change.
+- **Saving:** the file is replaced in one step, and never when it exists but cannot be read, so a
+  locked file or a crash does not lose any choices (`src/store.rs`). Checked with a locked file and
+  by stopping the program 8 times during quick saves.
 
 ## Limits to tell users
 

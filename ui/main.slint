@@ -194,6 +194,9 @@ export component MainWindow inherits Window {
     in-out property <string> app;
     in property <string> app-name;
     in property <bool> app-remap;
+    // Set while the saved choices cannot be read, and why the last change was not saved.
+    in property <bool> buttons-unread;
+    in property <string> buttons-error;
     // Running programs to add, while choosing one.
     in property <[AppRow]> programs;
     in-out property <bool> adding;
@@ -577,6 +580,24 @@ export component MainWindow inherits Window {
                     padding: 16px;
                     spacing: 12px;
                     alignment: start;
+                    if buttons-unread || buttons-error != "": Rectangle {
+                        background: Theme.error-fill;
+                        border-radius: 8px;
+                        vertical-stretch: 0;
+                        VerticalLayout {
+                            padding: 12px;
+                            padding-left: 16px;
+                            Text {
+                                text: (buttons-error != "" ? "The change was not saved, and your earlier choices are untouched. " + buttons-error
+                                    : "Your saved button choices cannot be read right now. Trying again...");
+                                color: Theme.error;
+                                font-size: 14px;
+                                wrap: word-wrap;
+                                accessible-role: text;
+                                accessible-live-region: assertive;
+                            }
+                        }
+                    }
                     if app == "": SettingRow {
                         title: "Remap buttons";
                         note: "Works wirelessly too, while OpenM68 is running, and only for this mouse";

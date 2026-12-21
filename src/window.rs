@@ -278,6 +278,8 @@ fn app_summary(app: &App) -> String {
 
 fn show_buttons(window: &MainWindow) {
     let config = system::load_buttons();
+    window.set_buttons_unread(config.is_err());
+    let Ok(config) = config else { return };
     let app = config.app(&window.get_app());
     if app.is_none() {
         window.set_app("".into());
@@ -313,11 +315,10 @@ fn set_button(config: &mut Config, app: &str, button: Button, keys: &str) {
 }
 
 fn change_buttons(window: &slint::Weak<MainWindow>, change: impl FnOnce(&mut Config)) {
-    let mut config = system::load_buttons();
-    change(&mut config);
-    system::save_buttons(&config);
+    let result = system::change_buttons(change);
     tray::buttons_changed();
     if let Some(window) = window.upgrade() {
+        window.set_buttons_error(result.err().map(|e| e.to_string()).unwrap_or_default().into());
         show_buttons(&window);
     }
 }
@@ -375,7 +376,7 @@ fn connect_buttons(window: &MainWindow) {
         let window = window.as_weak();
         move || {
             let Some(window) = window.upgrade() else { return };
-            let config = system::load_buttons();
+            let config = system::load_buttons().unwrap_or_default(); // only used to leave some out
             let programs: Vec<AppRow> = apps::running()
                 .into_iter()
                 .filter(|p| p.exe != "openm68.exe" && config.app(&p.exe).is_none())

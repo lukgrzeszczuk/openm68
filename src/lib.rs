@@ -5,6 +5,7 @@ pub mod mouse;
 pub mod protocol;
 pub mod rate;
 pub mod remap;
+pub mod store;
 pub mod update;
 
 #[cfg(windows)]

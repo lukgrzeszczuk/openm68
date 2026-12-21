@@ -8,7 +8,7 @@ use m68::hid::{Connection, Finder};
 use m68::hook::{is_m68, Hook};
 use m68::mouse;
 use m68::protocol::reports_battery;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::OnceLock;
 use std::time::Duration;
 use std::{mem, ptr, thread};
@@ -45,6 +45,8 @@ const REMAP: usize = 5;
 thread_local! {
     /// Set while buttons are remapped. Without rules there is no hook, so it costs nothing.
     static HOOK: RefCell<Option<Hook>> = const { RefCell::new(None) };
+    /// Set when the saved choices could not be read, to try again later.
+    static UNREAD: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Opens the settings window, or brings it to the front if it is already open.
@@ -107,8 +109,10 @@ pub fn run() {
 
 /// Starts, changes or stops button remapping to match the saved choices.
 fn apply_buttons() {
-    HOOK.take(); // the old one must be gone first
     let config = system::load_buttons();
+    UNREAD.set(config.is_err());
+    let Ok(config) = config else { return }; // keep what works now
+    HOOK.take(); // the old one must be gone first
     if config.enabled && config.has_rules() {
         HOOK.set(Hook::start(config, is_m68).ok());
     }
@@ -263,8 +267,7 @@ unsafe fn show_menu(window: HWND) {
     if let Some(version) = updater::found() {
         AppendMenuW(menu, MF_STRING, UPDATE, wide(&format!("Update to {version}...")).as_ptr());
     }
-    let mut buttons = system::load_buttons();
-    if buttons.has_rules() {
+    if let Some(buttons) = system::load_buttons().ok().filter(|b| b.has_rules()) {
         let checked = if buttons.enabled { MF_CHECKED } else { 0 };
         AppendMenuW(menu, MF_STRING | checked, REMAP, wide("Remap buttons").as_ptr());
     }
@@ -290,8 +293,7 @@ unsafe fn show_menu(window: HWND) {
         OPEN => open_settings(),
         UPDATE => show_update(),
         REMAP => {
-            buttons.enabled = !buttons.enabled;
-            system::save_buttons(&buttons);
+            let _ = system::change_buttons(|c| c.enabled = !c.enabled);
             apply_buttons();
         }
         AUTOSTART => system::set_autostart(!system::autostart_enabled()),
@@ -313,7 +315,12 @@ unsafe extern "system" fn handle(window: HWND, message: u32, w: WPARAM, l: LPARA
             NOTICE_CLICKED => show_update(),
             _ => {}
         },
-        BATTERY_CHECKED => update_tip(window),
+        BATTERY_CHECKED => {
+            update_tip(window);
+            if UNREAD.get() {
+                apply_buttons();
+            }
+        }
         UPDATE_FOUND => show_notice(window),
         BUTTONS_CHANGED => apply_buttons(),
         STOP => {
