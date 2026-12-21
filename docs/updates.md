@@ -149,3 +149,4 @@ folder with a non-English letter in its name:
 - [ ] A read-only folder, a lost connection halfway, and the notification seen on screen
 - [x] A real update to the published 0.4.0 (2026-12-21), from a local build made after 0.3.0 with the
       same updater code. All five files matched the release, and the saved buttons were kept
+- [x] A real update from one published release to the next, 0.4.0 to 0.5.0 (2026-12-21)
