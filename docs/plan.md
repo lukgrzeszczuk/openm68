@@ -46,8 +46,8 @@ Protocol details and test results are in [protocol.md](protocol.md).
    is left alone. The lift-off distance turned out to have no USB command (button combination
    only). See `protocol.md`, "On/off options".
 5. **Version 2: remapping and macros on the PC.** The mouse cannot do this itself (see
-   `protocol.md`, "Button entries"). A prototype (2026-12-21) supports a mouse hook over a
-   driver; real clicks still have to confirm it. See [remapping.md](remapping.md).
+   `protocol.md`, "Button entries"). Remapping with a mouse hook is built (2026-12-21),
+   for the next version; see [remapping.md](remapping.md). Macros and app profiles are next.
 
 ## Features
 
@@ -62,7 +62,7 @@ Protocol details and test results are in [protocol.md](protocol.md).
 | Mouse | Option `09` | Stored, but unused by firmware 1.17; not offered |
 | Mouse | Saved button remapping | Not implemented in firmware 1.17: the entries are stored and saved, but no code uses them |
 | Mouse | Debounce and lift-off (1/2 mm) | No USB command; changed only on the mouse (switch position DT, button combination) |
-| PC | Button remapping | Feasible, also over wireless |
+| PC | Button remapping | In the app (wheel button, Back and Forward), also over wireless |
 | PC | Macros | Feasible, also over wireless |
 | PC | Automatic per-app profiles | Feasible; on-mouse settings change only while on the cable |
 
@@ -114,7 +114,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 ### 4. App version 2: PC features
 
-- [ ] Button remapping
+- [x] Button remapping: wheel button, Back and Forward (2026-12-21, not released yet)
 - [ ] Macros
 - [ ] Profiles that switch with the active app
 
@@ -143,15 +143,14 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 | Builds | Docker, so no developer tools are needed on Windows |
 | Licence | MIT |
 
-## Open decision: how button remapping works
+## Decided: how button remapping works (2026-12-21)
 
 | Option | Advantage | Drawback |
 |---|---|---|
-| Standard Windows mouse hook (recommended, see [remapping.md](remapping.md)) | Simple, no driver; can be limited to the Cherry with Raw Input | Programs that use Raw Input, such as many games, still see the original button |
+| Standard Windows mouse hook (chosen, see [remapping.md](remapping.md)) | Simple, no driver; can be limited to the Cherry with Raw Input | Programs that use Raw Input, such as many games, still see the original button |
 | Windows driver | Can target only the Cherry | Harder to build, must be signed, more likely to conflict with anti-cheat |
 
-Some games may object to remapping or macros with either option. This must be decided
-before phase 4; it does not hold up earlier phases.
+Some games may object to remapping or macros with either option, so there is an off switch.
 
 Doing it on the mouse instead is not an option: the firmware does not act on its stored
 button entries (see `protocol.md`, "Button entries").

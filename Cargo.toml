@@ -17,7 +17,7 @@ default = ["gui"]
 gui = ["dep:slint", "dep:windows-sys", "dep:slint-build", "dep:winresource"]
 # Builds m68sign, which signs releases. Not part of a release.
 sign = []
-# Builds m68remap, the button remapping prototype. Not part of a release.
+# Builds m68remap, which checks the button remapping. Not part of a release.
 remap = ["gui"]
 
 [[bin]]
@@ -59,7 +59,6 @@ windows-sys = { version = "0.59", optional = true, features = [
     "Win32_Foundation",
     "Win32_Networking_WinHttp",
     "Win32_Security",
-    "Win32_System_Console",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     "Win32_System_SystemInformation",

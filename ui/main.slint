@@ -8,6 +8,17 @@ export struct StageRow {
     y: int,
 }
 
+// What a mouse button does. `keys` is empty while it has its normal job.
+export struct ButtonRow {
+    keys: string,
+    label: string,
+}
+
+struct Choice {
+    text: string,
+    keys: string,
+}
+
 export enum Link { none, receiver, reading, ready, failed }
 export enum Status { idle, busy, saved, error }
 export enum UpdateState { idle, busy, failed }
@@ -58,6 +69,92 @@ component StackedRow inherits Card {
     }
 }
 
+// One mouse button: what it does now, and the choices when opened.
+component ButtonCard inherits Card {
+    in property <string> title;
+    in property <string> normal;
+    in property <ButtonRow> button;
+    in property <bool> open;
+    in property <bool> recording;
+    callback toggle();
+    callback choose(string);
+    callback record();
+    callback stop-recording();
+    property <[[Choice]]> choices: [
+        [{ text: "Normal", keys: "" }, { text: "Nothing", keys: "none" }],
+        [{ text: "Copy", keys: "ctrl+c" }, { text: "Paste", keys: "ctrl+v" }, { text: "Undo", keys: "ctrl+z" }],
+        [{ text: "Play / pause", keys: "play" }, { text: "Previous track", keys: "previous" }, { text: "Next track", keys: "next" }],
+        [{ text: "Mute", keys: "mute" }, { text: "Volume down", keys: "volumedown" }, { text: "Volume up", keys: "volumeup" }],
+    ];
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Label { text: title; }
+                Note { text: button.keys == "" ? normal : button.label; }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Btn {
+                    text: open ? "Done" : "Change";
+                    label: open ? "Done with " + title : "Change " + title + ", now " + button.label;
+                    activated => { root.toggle(); }
+                }
+            }
+        }
+        if open: VerticalLayout {
+            spacing: 8px;
+            for line in choices: HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                for choice in line: Segment {
+                    text: choice.text;
+                    spoken-text: title + ": " + choice.text;
+                    checked: button.keys == choice.keys;
+                    activated => { root.choose(choice.keys); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                if !recording: Btn {
+                    text: "Other keys...";
+                    label: "Record other keys for " + title;
+                    activated => { root.record(); }
+                }
+                // Holds the focus while recording, so the keys do nothing else here.
+                if recording: FocusScope {
+                    init => { self.focus(); }
+                    key-pressed(event) => { accept }
+                    key-released(event) => { accept }
+                    changed has-focus => {
+                        if (!self.has-focus) {
+                            root.stop-recording();
+                        }
+                    }
+                    HorizontalLayout {
+                        Label {
+                            height: 32px;
+                            text: "Press a key or shortcut now. Esc cancels.";
+                            font-weight: 600;
+                            color: Theme.accent;
+                            accessible-role: text;
+                            accessible-live-region: assertive;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "OpenM68";
     icon: @image-url("../assets/icon.png");
@@ -79,6 +176,11 @@ export component MainWindow inherits Window {
     in property <int> rate;
     in property <bool> acceleration;
     in property <bool> motion-sync;
+    // Wheel button, Back and Forward, in the order of remap::BUTTONS.
+    in property <[ButtonRow]> buttons;
+    in property <bool> remap;
+    // The button whose new keys are being recorded, or -1.
+    in-out property <int> recording: -1;
     in property <int> revision;
     in property <int> invalid-stage: -1;
     in property <int> invalid-axis;
@@ -115,6 +217,9 @@ export component MainWindow inherits Window {
     callback set-rate(int);
     callback toggle-acceleration();
     callback toggle-motion-sync();
+    callback toggle-remap();
+    callback set-button(int, string);
+    callback record(int);
     callback undo();
     callback retry();
     callback dismiss();
@@ -128,6 +233,7 @@ export component MainWindow inherits Window {
     callback open-release();
 
     in-out property <int> page;
+    property <int> open-button: -1;
     property <bool> help-open;
     property <bool> confirm-restore;
 
@@ -159,9 +265,14 @@ export component MainWindow inherits Window {
                         activated => { page = 0; }
                     }
                     Tab {
-                        text: update-version == "" ? "App" : "App (update)";
+                        text: "Buttons";
                         checked: page == 1;
                         activated => { page = 1; }
+                    }
+                    Tab {
+                        text: update-version == "" ? "App" : "App (update)";
+                        checked: page == 2;
+                        activated => { page = 2; }
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Rectangle {
@@ -425,8 +536,53 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // App page
+            // Buttons page. Works on the PC, so it does not need the cable.
             if page == 1: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+                    alignment: start;
+                    SettingRow {
+                        title: "Remap buttons";
+                        note: "Works wirelessly too, while OpenM68 is running, and only for this mouse";
+                        Toggle {
+                            label: "Remap buttons";
+                            checked: remap;
+                            activated => { root.toggle-remap(); }
+                        }
+                    }
+                    for button[i] in buttons: ButtonCard {
+                        title: ["Wheel button", "Back button", "Forward button"][i];
+                        normal: ["Normal: middle click", "Normal: go back", "Normal: go forward"][i];
+                        button: button;
+                        open: open-button == i;
+                        recording: root.recording == i;
+                        toggle => {
+                            root.recording = -1;
+                            open-button = open-button == i ? -1 : i;
+                        }
+                        choose(keys) => {
+                            root.recording = -1;
+                            root.set-button(i, keys);
+                        }
+                        record => {
+                            root.recording = i;
+                            root.record(i);
+                        }
+                        stop-recording => {
+                            if (root.recording == i) {
+                                root.recording = -1;
+                            }
+                        }
+                    }
+                    if !autostart: Note { text: "OpenM68 does not start with Windows, so after a restart the buttons are normal until you open it. You can change that on the App page."; }
+                    Note { text: "Playing games? Some do not allow remapping: switch it off here or in the tray menu first. Many games also still see the original button, so leave it unassigned in the game."; }
+                }
+            }
+
+            // App page
+            if page == 2: ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
                     padding: 16px;

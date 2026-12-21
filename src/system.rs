@@ -2,6 +2,7 @@
 
 use m68::backup::{data_dir, from_text, to_text};
 use m68::protocol::Settings;
+use m68::remap::Config;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -17,7 +18,7 @@ use windows_sys::Win32::System::Threading::{
     CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject, CREATE_NO_WINDOW,
 };
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
-use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SW_SHOWNORMAL};
+use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow, SW_SHOWNORMAL};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_NAME: &str = "OpenM68";
@@ -111,6 +112,10 @@ pub fn unix_time() -> u64 {
 pub fn settings_window() -> Option<HWND> {
     let window = unsafe { FindWindowW(wide(WINDOW_CLASS).as_ptr(), wide(WINDOW_TITLE).as_ptr()) };
     (!window.is_null()).then_some(window)
+}
+
+pub fn settings_in_front() -> bool {
+    settings_window().is_some_and(|w| w == unsafe { GetForegroundWindow() })
 }
 
 /// Waits up to 5 seconds, so that a closing window is not mistaken for an open one.
@@ -223,6 +228,14 @@ pub fn load_battery() -> Option<(u8, String)> {
     let level = lines.next()?.strip_prefix("level=")?.parse().ok().filter(|l| *l <= 100)?;
     let when = lines.next()?.strip_prefix("when=")?.to_string();
     Some((level, when))
+}
+
+pub fn load_buttons() -> Config {
+    load("buttons.txt").map(|t| Config::from_text(&t)).unwrap_or_default()
+}
+
+pub fn save_buttons(config: &Config) {
+    save("buttons.txt", &config.to_text());
 }
 
 fn now() -> String {

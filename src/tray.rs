@@ -1,12 +1,14 @@
 //! The small program that stays in the notification area. It talks to the mouse only to
 //! read the battery level, once a minute, while the cable is connected and the settings
-//! window is closed (the window reads it itself while open).
+//! window is closed (the window reads it itself while open). It also remaps the buttons.
 
 use crate::system::{self, wide, ShowUpdate};
 use crate::updater;
 use m68::hid::{Connection, Finder};
+use m68::hook::{is_m68, Hook};
 use m68::mouse;
 use m68::protocol::reports_battery;
+use std::cell::RefCell;
 use std::sync::OnceLock;
 use std::time::Duration;
 use std::{mem, ptr, thread};
@@ -25,6 +27,8 @@ const BATTERY_CHECKED: u32 = WM_APP + 2;
 const UPDATE_FOUND: u32 = WM_APP + 3;
 /// Sent by the settings window after an update, so the new version can take over.
 const STOP: u32 = WM_APP + 4;
+/// Sent by the settings window when the remapped buttons have changed.
+const BUTTONS_CHANGED: u32 = WM_APP + 5;
 const CLASS: &str = "OpenM68Tray";
 const BATTERY_INTERVAL: Duration = Duration::from_secs(60);
 /// How often to see whether the daily check is due.
@@ -36,6 +40,12 @@ const OPEN: usize = 1;
 const AUTOSTART: usize = 2;
 const EXIT: usize = 3;
 const UPDATE: usize = 4;
+const REMAP: usize = 5;
+
+thread_local! {
+    /// Set while buttons are remapped. Without rules there is no hook, so it costs nothing.
+    static HOOK: RefCell<Option<Hook>> = const { RefCell::new(None) };
+}
 
 /// Opens the settings window, or brings it to the front if it is already open.
 pub fn open_settings() {
@@ -81,6 +91,7 @@ pub fn run() {
             return;
         }
         add_icon(window);
+        apply_buttons();
         // A window handle is not Send, so the thread gets it as a number.
         let target = window as isize;
         thread::spawn(move || watch_battery(target));
@@ -90,6 +101,16 @@ pub fn run() {
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        HOOK.take(); // lets go of any key that a button holds down
+    }
+}
+
+/// Starts, changes or stops button remapping to match the saved choices.
+fn apply_buttons() {
+    HOOK.take(); // the old one must be gone first
+    let rules = system::load_buttons().active().to_vec();
+    if !rules.is_empty() {
+        HOOK.set(Hook::start(rules, is_m68).ok());
     }
 }
 
@@ -165,10 +186,19 @@ fn show_update() {
 
 /// Closes the tray of the version that was just replaced.
 pub fn stop() {
+    tell(STOP);
+}
+
+/// Makes the tray use the buttons that were just saved.
+pub fn buttons_changed() {
+    tell(BUTTONS_CHANGED);
+}
+
+fn tell(message: u32) {
     unsafe {
         let window = FindWindowW(wide(CLASS).as_ptr(), ptr::null());
         if !window.is_null() {
-            PostMessageW(window, STOP, 0, 0);
+            PostMessageW(window, message, 0, 0);
         }
     }
 }
@@ -233,6 +263,11 @@ unsafe fn show_menu(window: HWND) {
     if let Some(version) = updater::found() {
         AppendMenuW(menu, MF_STRING, UPDATE, wide(&format!("Update to {version}...")).as_ptr());
     }
+    let mut buttons = system::load_buttons();
+    if !buttons.rules.is_empty() {
+        let checked = if buttons.enabled { MF_CHECKED } else { 0 };
+        AppendMenuW(menu, MF_STRING | checked, REMAP, wide("Remap buttons").as_ptr());
+    }
     AppendMenuW(menu, MF_STRING | checked, AUTOSTART, wide("Start with Windows").as_ptr());
     AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
     AppendMenuW(menu, MF_STRING, EXIT, wide("Exit").as_ptr());
@@ -254,6 +289,11 @@ unsafe fn show_menu(window: HWND) {
     match choice as usize {
         OPEN => open_settings(),
         UPDATE => show_update(),
+        REMAP => {
+            buttons.enabled = !buttons.enabled;
+            system::save_buttons(&buttons);
+            apply_buttons();
+        }
         AUTOSTART => system::set_autostart(!system::autostart_enabled()),
         EXIT => {
             if let Some(settings) = system::settings_window() {
@@ -275,6 +315,7 @@ unsafe extern "system" fn handle(window: HWND, message: u32, w: WPARAM, l: LPARA
         },
         BATTERY_CHECKED => update_tip(window),
         UPDATE_FOUND => show_notice(window),
+        BUTTONS_CHANGED => apply_buttons(),
         STOP => {
             DestroyWindow(window);
         }

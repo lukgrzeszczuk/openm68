@@ -6,7 +6,8 @@ Research and prototype, 2026-12-21. The mouse cannot remap buttons itself (see `
 ## Recommendation
 
 Use a **Windows mouse hook** (`WH_MOUSE_LL`) in the tray program, together with Raw Input to
-tell which mouse was clicked. No driver. Still to be confirmed with real clicks, see below.
+tell which mouse was clicked. No driver. Confirmed with real clicks over wireless, and built into
+the app on 2026-12-21 (`src/remap.rs`, `src/hook.rs`, the Buttons page).
 
 | | Hook with Raw Input | Filter driver |
 |---|---|---|
@@ -18,7 +19,7 @@ tell which mouse was clicked. No driver. Still to be confirmed with real clicks,
 
 ## What the prototype showed
 
-`m68remap selftest` uses only synthetic input: 100 clicks with the mouse still and 100 during
+The prototype (commit `a1be936`) used only synthetic input: 100 clicks with the mouse still and 100 during
 about 8000 moves per second. Windows 11, four runs.
 
 - **Which mouse:** the hook itself is not told, but Raw Input for the same click normally arrives
@@ -31,38 +32,44 @@ about 8000 moves per second. Windows 11, four runs.
 - **Cost:** a synthetic move takes about 87 us with the hook and 72 us without. At 8000 Hz there
   are 125 us between reports, so it fits, but the hook runs for every movement.
 
-## Rules for the real version
+## Rules the app follows
 
 - The hook runs on its own high-priority thread and only looks up the rule; another thread sends
-  the keys. Windows can remove a slow hook without telling the program, so the app must notice
-  and install it again.
+  the keys. Windows can remove a slow hook without telling the program, so the app
+  installs it again when Raw Input reports a click that the hook never saw. That one click does
+  its normal job.
 - Install the hook only while there is at least one rule, so nobody else pays for it.
 - Send a shortcut's keys down and up at once, and hold only single keys. The first prototype
   held Ctrl+C until the button was released; it was used in its own terminal, which stopped the
   program and left Ctrl down for the whole PC.
 - A release always follows what its press did, so no key stays down (`src/remap.rs`, with tests).
-- Never remap the left button without another left button.
+- The left and right buttons cannot be remapped.
 - Unknown mouse: do nothing.
 
 ## Limits to tell users
 
 - Works only while OpenM68 is running.
 - Probably not while a program running as administrator is in front (not tested).
-- Some games forbid or block remapping and macros. No reliable list was found, so the app should
-  warn, and offer an easy way to switch remapping off.
+- Some games forbid or block remapping and macros. No reliable list was found, so the app
+  warns, and has an off switch on the Buttons page and in the tray menu.
 
-## Still to check
+## Checked (2026-12-21)
 
-- [x] Real clicks over the receiver (2026-12-21): 6 of 6 events recognised as the M68 Pro without
-      waiting, 0.8% of one core
-- [ ] Real clicks over the cable: `m68remap watch`
-- [ ] A real remap, held keys, and a second mouse left alone: `m68remap run back=ctrl+c`
+- [x] Real clicks over the receiver: 6 of 6 events recognised, 0.8% of one core (prototype)
+- [x] A real remap over the receiver, copy and paste (prototype)
+- [x] `m68remap`, with synthetic clicks: another mouse is left alone, single keys are held,
+      shortcuts are tapped, 100 clicks during about 7000 moves per second, a lost hook is
+      replaced, and stopping lets go of held keys
+- [x] The Buttons page: presets, recording a shortcut, Esc, and the off switch
+- [ ] The finished app with the real mouse, over the receiver and the cable
+- [ ] A real second mouse
 - [ ] Movement at 8000 Hz with the hook running, compared using `m68rate`
 - [ ] A program running as administrator in front
 
-## Building the prototype
+While the settings window is open, synthetic moves run at about half speed (about 4000 instead of
+7000 per second). Version 0.3.0 does the same without any remapping. The cause is not known yet.
 
-It is not part of releases:
+`m68remap` is not part of releases. It needs a Windows desktop, so GitHub does not run it:
 
 ```
 cargo build --release --features remap --bin m68remap --target x86_64-pc-windows-gnu

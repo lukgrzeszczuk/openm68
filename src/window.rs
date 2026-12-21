@@ -2,10 +2,12 @@
 //! All communication with the mouse happens on one worker thread.
 
 use crate::system::{self, ShowUpdate};
-use crate::updater;
+use crate::{tray, updater};
 use m68::hid::{Connection, Finder, HidLink};
+use m68::hook::keys_down;
 use m68::mouse::{self, Edit};
 use m68::protocol::{reports_battery, Settings, MAX_DPI, MIN_DPI};
+use m68::remap::{keys_label, keys_text, parse_keys, Config, Recorded, Recorder, BUTTONS};
 use m68::{backup, protocol::Stage};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -46,6 +48,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     window.set_autostart(system::autostart_enabled());
     window.global::<Theme>().set_choice(system::load_theme());
     show_backup(&window);
+    show_buttons(&window);
     if let Some((when, settings)) = system::load_last_read() {
         window.set_last_when(when.into());
         window.set_last_settings(summary(&settings).into());
@@ -80,6 +83,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         move || {
             if let Some(window) = window.upgrade() {
                 show_updates(&window, &show_update);
+                show_buttons(&window); // the tray menu can switch remapping off
             }
             if !checking.swap(true, Ordering::Relaxed) {
                 let _ = send.send(Command::Check);
@@ -130,6 +134,7 @@ fn connect(window: &MainWindow, send: &Sender<Command>, draft: &Rc<RefCell<Optio
     };
 
     connect_updates(window, commit.clone());
+    connect_buttons(window);
 
     window.on_draft({
         let (window, draft) = (window.as_weak(), draft.clone());
@@ -224,6 +229,70 @@ fn connect(window: &MainWindow, send: &Sender<Command>, draft: &Rc<RefCell<Optio
     });
 }
 
+fn show_buttons(window: &MainWindow) {
+    let config = system::load_buttons();
+    let row = |button| match config.keys(button) {
+        Some(keys) => ButtonRow { keys: keys_text(keys).into(), label: keys_label(keys).into() },
+        None => ButtonRow { keys: "".into(), label: "Normal".into() },
+    };
+    let rows: Vec<ButtonRow> = BUTTONS.into_iter().map(row).collect();
+    if !window.get_buttons().iter().eq(rows.iter().cloned()) {
+        window.set_buttons(ModelRc::new(VecModel::from(rows)));
+    }
+    window.set_remap(config.enabled);
+    window.set_autostart(system::autostart_enabled());
+}
+
+fn change_buttons(window: &slint::Weak<MainWindow>, change: impl FnOnce(&mut Config)) {
+    let mut config = system::load_buttons();
+    change(&mut config);
+    system::save_buttons(&config);
+    tray::buttons_changed();
+    if let Some(window) = window.upgrade() {
+        show_buttons(&window);
+    }
+}
+
+fn connect_buttons(window: &MainWindow) {
+    window.on_toggle_remap({
+        let window = window.as_weak();
+        move || change_buttons(&window, |c| c.enabled = !c.enabled)
+    });
+    window.on_set_button({
+        let window = window.as_weak();
+        // Empty text gives the button its normal job back.
+        move |index, keys| {
+            let keys = if keys.is_empty() { None } else { parse_keys(&keys).ok() };
+            change_buttons(&window, |c| c.set(BUTTONS[index as usize], keys));
+        }
+    });
+    // The keys are read from Windows rather than from key events, because those carry the
+    // typed character, which depends on Shift and the keyboard layout.
+    let timer = Rc::new(slint::Timer::default());
+    window.on_record({
+        let (window, timer) = (window.as_weak(), timer.clone());
+        move |index| {
+            let (window, recorder, stop) = (window.clone(), RefCell::new(Recorder::default()), timer.clone());
+            timer.start(slint::TimerMode::Repeated, Duration::from_millis(10), move || {
+                let Some(shown) = window.upgrade() else { return };
+                let result = if shown.get_recording() != index || !system::settings_in_front() {
+                    Some(Recorded::Cancelled)
+                } else {
+                    recorder.borrow_mut().step(&keys_down())
+                };
+                let Some(result) = result else { return };
+                stop.stop();
+                if shown.get_recording() == index {
+                    shown.set_recording(-1);
+                }
+                if let Recorded::Keys(keys) = result {
+                    change_buttons(&window, |c| c.set(BUTTONS[index as usize], Some(keys)));
+                }
+            });
+        }
+    });
+}
+
 /// Shows a version found by the tray, and turns to it if the user asked for that there.
 fn show_updates(window: &MainWindow, show_update: &ShowUpdate) {
     let found = updater::found().map(|v| v.to_string()).unwrap_or_default();
@@ -236,7 +305,7 @@ fn show_updates(window: &MainWindow, show_update: &ShowUpdate) {
         }
     }
     if show_update.asked() {
-        window.set_page(1);
+        window.set_page(2);
     }
 }
 
