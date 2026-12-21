@@ -28,8 +28,8 @@ Decided and built 2026-12-21, for version 0.3.0.
 5. It unpacks the zip with Windows' own `tar.exe` and swaps the files. Windows allows a running
    program to be moved, so the old files go into `.openm68-update\old`. Other files are left alone,
    also if they only share a name with one in the release, such as another program's `LICENSE`:
-   apart from the app itself, a file is replaced only if it contains "OpenM68" or is our licence. The app keeps its path and name, so "Start with
-   Windows" keeps working.
+   apart from the app itself, a file is replaced only if it contains "OpenM68" or is our licence.
+   The app keeps its path and name, so "Start with Windows" keeps working.
 6. It starts the new version with `--updated`. If that does not start, or closes within 1.5
    seconds, the old files are put back, even if a virus scanner removed the new one. Files that
    cannot be put back are named in the message and kept, and **Try again** starts with them.
@@ -41,8 +41,8 @@ Decided and built 2026-12-21, for version 0.3.0.
 network and the rest. The network code is Windows' own (WinHTTP), so it uses the certificates
 and proxy set in Windows.
 
-**Keep for later versions:** the text "OpenM68" in every file of a release, the option `--updated`, the names in `src/main.rs`, the tray's
-window class and `STOP` message, and the format of the signed file. The version being replaced
+**Keep for later versions:** the text "OpenM68" in every file of a release, the option `--updated`, the
+names in `src/main.rs`, the tray's window class and `STOP` message, and the format of the signed file. The version being replaced
 depends on them.
 
 ## Privacy

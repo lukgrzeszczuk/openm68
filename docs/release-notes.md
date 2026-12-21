@@ -1,13 +1,14 @@
 <!-- Shown as the GitHub release text. Keep each paragraph on one line: GitHub shows every line break in release text. -->
 OpenM68 is a small, unofficial settings app for the Cherry Xtrfy M68 Pro wireless mouse on Windows. It is not made, endorsed or supported by Cherry.
 
-## New in 0.2.0
+## New in 0.3.0
 
-- **Battery level**, next to the connection while the cable is in, and in the tray icon's tooltip. Without the cable, the window shows the last reading and when it was taken. Needs mouse firmware 1.17 or later: older firmware reports 1-2% whatever the charge, so the app hides it and suggests updating with Cherry's updater.
-- **MotionSync** on or off. This is the same setting as the mouse's own button combination.
-- **Polling rates up to 8000 Hz.** 2000, 4000 and 8000 Hz were measured over the wireless receiver; over the cable the mouse reports at most 1000 Hz, whatever is set. Higher rates use more battery.
-- **`m68rate.exe`**, a small tool that counts how many reports per second the mouse really sends. Keep its window in front while it counts: Windows passes programs in the background only about 125 mouse reports per second.
-- `m68ctl` has a new `motion-sync on|off` command.
+- **Updates from inside the app.** OpenM68 asks once whether it may look for new versions daily. When there is one, it tells you, and **Update** on the App page downloads it, installs it and restarts the app. Nothing is installed without that click.
+- **Check now** on the App page looks for a new version at any time.
+- Updates must be signed by the maintainer, or the app refuses them. If a new version does not start, the old one is put back.
+- The app contacts only GitHub for this, and sends nothing about you or your mouse. GitHub sees your IP address, as with any download.
+
+**Versions 0.1.0 and 0.2.0 cannot update themselves, so install this one by hand** (see below). Later versions can be installed from the app.
 
 ## What it does
 
@@ -16,6 +17,7 @@ OpenM68 is a small, unofficial settings app for the Cherry Xtrfy M68 Pro wireles
 - Scroll acceleration and MotionSync on or off
 - Battery level and firmware version
 - Backs up your original settings before the first change, with a one-click restore
+- Updates itself from GitHub with one click, if you want
 - Undo, light and dark themes, tray icon, optional start with Windows
 
 ## Before you start
@@ -24,18 +26,18 @@ OpenM68 is a small, unofficial settings app for the Cherry Xtrfy M68 Pro wireles
 - Tested with one M68 Pro on firmware 1.10 and 1.17, with Cherry's 8K receiver.
 - The programs are not signed, so Windows SmartScreen may warn about an unknown publisher. Choose **More info**, then **Run anyway**.
 
-## Install or update
+## Install, or update from 0.1.0 or 0.2.0
 
 1. If OpenM68 is running, right-click its tray icon and choose **Exit**.
-2. Download `openm68-0.2.0-windows-x64.zip` and unzip it into a folder of your choice, for example `Documents\OpenM68`. To update, unzip it over the old version's folder. There is no installer.
+2. Download `openm68-0.3.0-windows-x64.zip` and unzip it into a folder of your choice, for example `Documents\OpenM68`. To update, unzip it over the old version's folder. There is no installer.
 3. Run `openm68.exe`.
 
-"Start with Windows" remembers the program's location, so turn it off before moving the folder, and back on afterwards. Your settings backup from 0.1.0 keeps working.
+"Start with Windows" remembers the program's location, so turn it off before moving the folder, and back on afterwards. Your settings backup from earlier versions keeps working.
 
 To check the download, compare the result of this PowerShell command with `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\openm68-0.2.0-windows-x64.zip
+Get-FileHash .\openm68-0.3.0-windows-x64.zip
 ```
 
 `m68ctl.exe` changes the same settings from the command line. `THIRD-PARTY-LICENSES.txt` lists the licences of the libraries built into the programs.

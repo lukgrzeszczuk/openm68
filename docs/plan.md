@@ -22,6 +22,7 @@ Protocol details and test results are in [protocol.md](protocol.md).
   MotionSync, polling rates up to 8000 Hz and `m68rate`.
 - Updates from inside the app are built and tested locally (2026-12-21), for version 0.3.0. See
   [updates.md](updates.md).
+- Version 0.3.0 is prepared (2026-12-21), but not tagged or released.
 
 ## Next steps (agreed 2026-12-20)
 
