@@ -160,6 +160,11 @@ Event `0x48`, next to the two toggles, restores the defaults (`0x44c0`) and save
 | 2026-12-20 | Receiver | Cherry's receiver updater (ver 1.07.02) | "Upgrade completed"; `F0` then `F0 01 00 07 66 00 00 00`: USB chip 1.07, radio chip 102 (1.02) |
 | 2026-12-20 | Mouse `046A:0335` | Cherry's mouse updater (1.10 → 1.17) | "Update completed"; `02` reports 1.17; DPI stages, active stage, 500 Hz and scroll acceleration kept |
 | 2026-12-20 | Mouse, firmware 1.17 | `0F` | 97 (`0F 61`), twice; plausible after hours on the cable, unlike 1-2 on 1.10 |
+| 2026-12-21 | Mouse 1.17 via receiver 1.07/1.02 | `26` 8000 Hz set over cable, then wireless, `m68rate` | best second 7432 reports, typical 6950, 69,230 in about 11 s: 8000 Hz works wirelessly (the mouse skips reports when the sensor has no new movement). A background window got only about 140/s: Windows 11 limits background raw input. |
+| 2026-12-21 | Same, 4000 Hz | `m68rate` | 3998, 4000, 3984, 3991 per second while moving; 124-137 per second during the 3 s the window lost focus, which confirms the background limit. 4000 Hz works wirelessly. |
+| 2026-12-21 | Same, 2000 Hz | `m68rate` | 1957-2004 per second for 10 s. 2000 Hz works wirelessly. |
+| 2026-12-21 | Same, 1000 Hz | `m68rate` | 970-1001 per second for 10 s. 1000 Hz works wirelessly. |
+| 2026-12-21 | Same, 8000 Hz, cable connected | `m68rate` | 999-1001 per second, all through the cable device (`046A:0335`): **over the cable the mouse reports at most 1000 Hz**, whatever is set. Rates above 1000 Hz apply only over the receiver. (An earlier run meant to test this went through the receiver at about 7600/s because the cable had come loose.) |
 | 2026-12-21 | Mouse, firmware 1.17 | `07`, `08`, `09` | 1, 0, 1 (`tools/probe/Read-Options.ps1`) |
 | 2026-12-21 | Mouse, firmware 1.17 | `27 00`, then `27 01` | `07` read 0, then 1; repeated with `m68ctl motion-sync off/on` |
 | 2026-12-20 | Mouse, firmware 1.17 | `26` with 2000, 4000, 8000, then 500 Hz | `06` showed each value; restored to 500 |

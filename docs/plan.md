@@ -30,10 +30,12 @@ Protocol details and test results are in [protocol.md](protocol.md).
    the connection while the cable is in, and the last reading otherwise. The tray reads it once
    a minute while the cable is in and the window is closed, and shows it in its tooltip. On
    firmware before 1.17 it is hidden and the App page suggests updating.
-3. **Polling rates above 1000 Hz.** The mouse stores 2000, 4000 and 8000 Hz (tested over the
-   cable). The measuring tool is built (2026-12-21): `m68rate` counts each mouse's reports
-   through Windows Raw Input and names the rate it reaches. Still to do: measure 1000, 2000,
-   4000 and 8000 Hz over the wireless receiver, then offer the rates that work in the app.
+3. **Polling rates above 1000 Hz** (done 2026-12-21, not released yet). `m68rate` counts each
+   mouse's reports through Windows Raw Input. Over the 8K receiver 1000, 2000, 4000 and
+   8000 Hz all reach their rate (8000 Hz: about 7,000-7,800 per second). Over the cable the
+   mouse reports at most 1000 Hz whatever is set. The window now offers all rates, with a
+   note that above 1000 Hz works only wirelessly. Windows 11 limits background programs to
+   about 125 reports per second, so `m68rate` must stay in front while it counts.
 4. **The two unknown settings (`07` and `09`)** (done 2026-12-21, not released yet). `07` is
    MotionSync, the same setting as the mouse's own button combination; it is now a switch in
    the app and `m68ctl motion-sync on|off`. `09` is stored but no firmware code uses it, so it
@@ -48,7 +50,7 @@ Protocol details and test results are in [protocol.md](protocol.md).
 |---|---|---|
 | Mouse | Choose the active DPI stage | Tested over cable |
 | Mouse | Edit DPI stages, with separate X and Y | Tested over cable; separate X and Y are stored, their effect on movement is unchecked |
-| Mouse | Polling rate, 125-8000 Hz | Tested over cable at 500 and 1000 Hz; 2000-8000 Hz are stored, real wireless rate unmeasured |
+| Mouse | Polling rate, 125-8000 Hz | In the app. 1000-8000 Hz measured over the receiver; the cable is limited to 1000 Hz |
 | Mouse | Scroll acceleration | Tested over cable |
 | Mouse | Battery level | In the app (window and tray). Over the cable only; wrong on firmware 1.10 (1-2%), believable on 1.17 (97%) |
 | Mouse | MotionSync | In the app; tested over cable (off and back on) |
@@ -79,7 +81,7 @@ Change each one, read it back, and restore the original value.
 
 - [x] DPI stage values
 - [x] Polling rate (500 and 1000 Hz)
-- [ ] Polling rates above 1000 Hz
+- [x] Polling rates above 1000 Hz (measured with `m68rate`, wireless only)
 - [x] Scroll acceleration
 - [x] Settings survive unplugging, switching to wireless and a power cycle (active DPI stage)
 - [ ] Battery reading compared with the mouse's own indicator

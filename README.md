@@ -11,7 +11,8 @@ The mouse has no official software; OpenM68 lets you change its saved settings f
 ## What it does
 
 - Edit up to 8 DPI stages (50-26,000, optionally separate X and Y) and choose the one in use
-- Polling rate: 125, 250, 500 or 1000 Hz
+- Polling rate: 125 to 8000 Hz (above 1000 Hz only over the wireless receiver; over the cable
+  the mouse reports at most 1000 Hz)
 - Scroll acceleration on or off
 - MotionSync on or off
 - Shows the mouse's firmware version and battery level (in the window and the tray tooltip)

@@ -51,7 +51,8 @@ export component MainWindow inherits Window {
     in property <[StageRow]> stages;
     in property <int> active;
     in property <bool> separate;
-    in property <[int]> rates: [125, 250, 500, 1000];
+    // Same as protocol::RATES.
+    property <[int]> rates: [125, 250, 500, 1000, 2000, 4000, 8000];
     in property <int> rate;
     in property <bool> acceleration;
     in property <bool> motion-sync;
@@ -223,7 +224,7 @@ export component MainWindow inherits Window {
                     }
                     SettingRow {
                         title: "Polling rate";
-                        note: "Reports per second (Hz)";
+                        note: "Reports per second (Hz). Above 1000 works only wirelessly and uses more battery";
                         for hz in rates: Segment {
                             text: hz;
                             spoken-text: hz + " Hz";

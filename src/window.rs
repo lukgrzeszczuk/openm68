@@ -4,7 +4,7 @@
 use crate::system;
 use m68::hid::{Connection, Finder, HidLink};
 use m68::mouse::{self, Edit};
-use m68::protocol::{reports_battery, Settings, CABLE_RATES, MAX_DPI, MIN_DPI};
+use m68::protocol::{reports_battery, Settings, MAX_DPI, MIN_DPI};
 use m68::{backup, protocol::Stage};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -267,14 +267,6 @@ fn show_settings(window: &MainWindow, s: &Settings) {
     window.set_rate(s.rate as i32);
     window.set_acceleration(s.scroll_acceleration);
     window.set_motion_sync(s.motion_sync);
-    // A faster rate chosen on the mouse itself is shown, even though it is not offered.
-    let mut rates: Vec<i32> = CABLE_RATES.iter().map(|&r| r as i32).collect();
-    if !rates.contains(&(s.rate as i32)) {
-        rates.push(s.rate as i32);
-    }
-    if window.get_rates().iter().ne(rates.iter().copied()) {
-        window.set_rates(ModelRc::new(VecModel::from(rates)));
-    }
 }
 
 struct Worker {

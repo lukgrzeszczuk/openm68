@@ -6,9 +6,9 @@ pub const REPORT_LEN: usize = 64;
 pub const MAX_STAGES: usize = 8;
 pub const MIN_DPI: u16 = 50;
 pub const MAX_DPI: u16 = 26_000;
+/// All offered in the window. 1000-8000 Hz were measured over the 8K receiver with m68rate
+/// (firmware 1.17). Over the cable the mouse reports at most 1000 Hz whatever is set.
 pub const RATES: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
-/// Polling rates confirmed or low-risk over cable; offered in the window.
-pub const CABLE_RATES: [u16; 4] = [125, 250, 500, 1000];
 
 pub type Report = [u8; REPORT_LEN];
 
