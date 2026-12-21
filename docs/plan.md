@@ -25,7 +25,7 @@ Protocol details and test results are in [protocol.md](protocol.md).
 - Version 0.3.0 is released and signed (2026-12-21). It is the first version that can update itself.
 - Version 0.4.0 is released and signed (2026-12-21): button remapping, and a fix for slower mouse input while
   the window is in front.
-- Version 0.5.0 is prepared (2026-12-21): different button choices for each app.
+- Version 0.5.0 is released and signed (2026-12-21): different button choices for each app.
 
 ## Next steps (agreed 2026-12-20)
 
