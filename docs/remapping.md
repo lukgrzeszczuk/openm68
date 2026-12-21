@@ -105,7 +105,7 @@ A macro is 2 to 100 steps, each a key or a shortcut, saved as `back=ctrl+c tab c
 - [x] `m68remap`, macros: order, playing again, and stopping by a second click, by switching
       remapping off and by switching apps
 - [x] Recording a macro with real key presses, removing a step, saving, and leaving the page
-- [ ] Macros with the real mouse
+- [x] A macro with the real mouse, played into a text editor, checked by the user
 - [ ] Choices for each app with a Store app, and confirmed in a full-screen game
 - [ ] A real second mouse
 - [ ] Movement at 8000 Hz with the hook running, compared using `m68rate`
