@@ -1,6 +1,6 @@
 [package]
 name = "openm68"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 description = "Unofficial settings app for the Cherry Xtrfy M68 Pro mouse"
 license = "MIT"

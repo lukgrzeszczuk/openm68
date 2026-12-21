@@ -3031,7 +3031,7 @@ dependencies = [
 
 [[package]]
 name = "openm68"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ed25519-compact",
  "hidapi",

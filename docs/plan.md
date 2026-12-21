@@ -23,6 +23,8 @@ Protocol details and test results are in [protocol.md](protocol.md).
 - Updates from inside the app are built and tested locally (2026-12-21), for version 0.3.0. See
   [updates.md](updates.md).
 - Version 0.3.0 is released and signed (2026-12-21). It is the first version that can update itself.
+- Version 0.4.0 is prepared (2026-12-21): button remapping, and a fix for slower mouse input while
+  the window is in front.
 
 ## Next steps (agreed 2026-12-20)
 
@@ -47,7 +49,7 @@ Protocol details and test results are in [protocol.md](protocol.md).
    only). See `protocol.md`, "On/off options".
 5. **Version 2: remapping and macros on the PC.** The mouse cannot do this itself (see
    `protocol.md`, "Button entries"). Remapping with a mouse hook is built (2026-12-21),
-   for the next version; see [remapping.md](remapping.md). Macros and app profiles are next.
+   for 0.4.0; see [remapping.md](remapping.md). Macros and app profiles are next.
 
 ## Features
 
@@ -114,7 +116,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 ### 4. App version 2: PC features
 
-- [x] Button remapping: wheel button, Back and Forward (2026-12-21, not released yet)
+- [x] Button remapping: wheel button, Back and Forward (2026-12-21, for 0.4.0)
 - [ ] Macros
 - [ ] Profiles that switch with the active app
 
