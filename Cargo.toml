@@ -17,6 +17,8 @@ default = ["gui"]
 gui = ["dep:slint", "dep:windows-sys", "dep:slint-build", "dep:winresource"]
 # Builds m68sign, which signs releases. Not part of a release.
 sign = []
+# Builds m68remap, the button remapping prototype. Not part of a release.
+remap = ["gui"]
 
 [[bin]]
 name = "openm68"
@@ -38,6 +40,11 @@ name = "m68sign"
 path = "src/bin/m68sign.rs"
 required-features = ["sign"]
 
+[[bin]]
+name = "m68remap"
+path = "src/bin/m68remap.rs"
+required-features = ["remap"]
+
 [dependencies]
 # Check the signature and contents of updates.
 ed25519-compact = { version = "2", default-features = false }
@@ -57,6 +64,7 @@ windows-sys = { version = "0.59", optional = true, features = [
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Input",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
     "Win32_Graphics_Gdi",

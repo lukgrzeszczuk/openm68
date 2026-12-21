@@ -46,7 +46,8 @@ Protocol details and test results are in [protocol.md](protocol.md).
    is left alone. The lift-off distance turned out to have no USB command (button combination
    only). See `protocol.md`, "On/off options".
 5. **Version 2: remapping and macros on the PC.** The mouse cannot do this itself (see
-   `protocol.md`, "Button entries"), so first decide between a mouse hook and a driver.
+   `protocol.md`, "Button entries"). A prototype (2026-12-21) supports a mouse hook over a
+   driver; real clicks still have to confirm it. See [remapping.md](remapping.md).
 
 ## Features
 
@@ -89,7 +90,7 @@ Change each one, read it back, and restore the original value.
 - [x] Scroll acceleration
 - [x] Settings survive unplugging, switching to wireless and a power cycle (active DPI stage)
 - [ ] Battery reading compared with the mouse's own indicator
-- [ ] Identify the two unknown on/off settings
+- [x] Identify the two unknown on/off settings
 - [x] Find out whether saved button entries do anything (2026-12-20). Firmware 1.17 stores
       and saves them, but no code uses them, and the test mouse returns zeros. Details in
       `protocol.md`, "Button entries". Remapping must therefore be done on the PC.
@@ -146,7 +147,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 | Option | Advantage | Drawback |
 |---|---|---|
-| Standard Windows mouse hook (proposed) | Simple, no driver | Remaps affect every connected mouse |
+| Standard Windows mouse hook (recommended, see [remapping.md](remapping.md)) | Simple, no driver; can be limited to the Cherry with Raw Input | Programs that use Raw Input, such as many games, still see the original button |
 | Windows driver | Can target only the Cherry | Harder to build, must be signed, more likely to conflict with anti-cheat |
 
 Some games may object to remapping or macros with either option. This must be decided
