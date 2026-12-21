@@ -1,7 +1,8 @@
 //! The settings window. Runs as its own process, so its memory is freed when it closes.
 //! All communication with the mouse happens on one worker thread.
 
-use crate::system;
+use crate::system::{self, ShowUpdate};
+use crate::updater;
 use m68::hid::{Connection, Finder, HidLink};
 use m68::mouse::{self, Edit};
 use m68::protocol::{reports_battery, Settings, MAX_DPI, MIN_DPI};
@@ -54,6 +55,12 @@ pub fn run() -> Result<(), slint::PlatformError> {
         window.set_battery_when(when.into());
     }
 
+    if let Some(on) = updater::daily() {
+        window.set_update_choice(on as i32);
+    }
+    let show_update = ShowUpdate::open();
+    show_updates(&window, &show_update);
+
     let (send, receive) = channel();
     let checking = Arc::new(AtomicBool::new(true));
     let worker = {
@@ -69,8 +76,11 @@ pub fn run() -> Result<(), slint::PlatformError> {
     // the window is open.
     let timer = slint::Timer::default();
     timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), {
-        let send = send.clone();
+        let (send, window) = (send.clone(), window.as_weak());
         move || {
+            if let Some(window) = window.upgrade() {
+                show_updates(&window, &show_update);
+            }
             if !checking.swap(true, Ordering::Relaxed) {
                 let _ = send.send(Command::Check);
             }
@@ -86,6 +96,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
     }
     let _ = send.send(Command::Stop);
     let _ = worker.join();
+    // Never stop while the files of the app are being replaced. The lock is kept until the
+    // process ends, so that this cannot start now either.
+    std::mem::forget(updater::wait_until_replaced());
     Ok(())
 }
 
@@ -115,6 +128,8 @@ fn connect(window: &MainWindow, send: &Sender<Command>, draft: &Rc<RefCell<Optio
             let _ = send.send(make(value));
         }
     };
+
+    connect_updates(window, commit.clone());
 
     window.on_draft({
         let (window, draft) = (window.as_weak(), draft.clone());
@@ -206,6 +221,80 @@ fn connect(window: &MainWindow, send: &Sender<Command>, draft: &Rc<RefCell<Optio
                 window.set_autostart(system::autostart_enabled());
             }
         }
+    });
+}
+
+/// Shows a version found by the tray, and turns to it if the user asked for that there.
+fn show_updates(window: &MainWindow, show_update: &ShowUpdate) {
+    window.set_update_version(updater::found().map(|v| v.to_string()).unwrap_or_default().into());
+    if show_update.asked() {
+        window.set_page(1);
+    }
+}
+
+fn connect_updates(window: &MainWindow, commit: Rc<dyn Fn()>) {
+    window.on_open_release(|| system::open_page(updater::RELEASES_PAGE));
+    window.on_choose_updates({
+        let window = window.as_weak();
+        move |on| {
+            updater::set_daily(on);
+            if let Some(window) = window.upgrade() {
+                window.set_update_choice(on as i32);
+                if on {
+                    window.invoke_check_updates();
+                }
+            }
+        }
+    });
+    window.on_check_updates({
+        let window = window.as_weak();
+        move || update_task(&window, |_| updater::check().map(|_| false))
+    });
+    window.on_install_update({
+        let window = window.as_weak();
+        move || {
+            commit();
+            update_task(&window, |progress| updater::install(progress));
+        }
+    });
+}
+
+/// Runs one update task at a time, away from the window. A task returns true if a new version
+/// has been started, which waits for this window to close.
+fn update_task(
+    window: &slint::Weak<MainWindow>,
+    task: impl FnOnce(Box<dyn Fn(String)>) -> Result<bool, String> + Send + 'static,
+) {
+    let Some(shown) = window.upgrade().filter(|w| w.get_update_state() != UpdateState::Busy) else { return };
+    let show = |window: &MainWindow, state: UpdateState, text: String| {
+        window.set_update_text(text.into());
+        window.set_update_state(state);
+    };
+    show(&shown, UpdateState::Busy, "Checking...".into());
+    let window = window.clone();
+    std::thread::spawn(move || {
+        let progress = {
+            let (window, last) = (window.clone(), RefCell::new(String::new()));
+            move |text: String| {
+                if last.replace(text.clone()) != text {
+                    let _ = window.upgrade_in_event_loop(move |w| w.set_update_text(text.into()));
+                }
+            }
+        };
+        let result = task(Box::new(progress));
+        if result == Ok(true) {
+            let _ = slint::quit_event_loop();
+            return;
+        }
+        let _ = window.upgrade_in_event_loop(move |w| {
+            let found = updater::found();
+            w.set_update_version(found.map(|v| v.to_string()).unwrap_or_default().into());
+            match result {
+                Err(message) => show(&w, UpdateState::Failed, message),
+                Ok(_) if found.is_some() => show(&w, UpdateState::Idle, String::new()),
+                Ok(_) => show(&w, UpdateState::Idle, "This is the latest version.".into()),
+            }
+        });
     });
 }
 

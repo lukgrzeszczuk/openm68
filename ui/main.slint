@@ -10,6 +10,7 @@ export struct StageRow {
 
 export enum Link { none, receiver, reading, ready, failed }
 export enum Status { idle, busy, saved, error }
+export enum UpdateState { idle, busy, failed }
 
 component SettingRow inherits Card {
     in property <string> title;
@@ -97,6 +98,12 @@ export component MainWindow inherits Window {
     in property <string> backup;
     in property <bool> autostart;
     in property <string> app-version;
+    // Daily update checks: -1 until the user has chosen, then 0 or 1.
+    in property <int> update-choice: -1;
+    // A newer version, or empty.
+    in property <string> update-version;
+    in property <UpdateState> update-state;
+    in property <string> update-text;
 
     callback use-stage(int);
     callback remove-stage(int);
@@ -115,8 +122,12 @@ export component MainWindow inherits Window {
     callback restore();
     callback choose-theme(int);
     callback toggle-autostart();
+    callback choose-updates(bool);
+    callback check-updates();
+    callback install-update();
+    callback open-release();
 
-    property <int> page;
+    in-out property <int> page;
     property <bool> help-open;
     property <bool> confirm-restore;
 
@@ -148,7 +159,7 @@ export component MainWindow inherits Window {
                         activated => { page = 0; }
                     }
                     Tab {
-                        text: "App";
+                        text: update-version == "" ? "App" : "App (update)";
                         checked: page == 1;
                         activated => { page = 1; }
                     }
@@ -177,6 +188,50 @@ export component MainWindow inherits Window {
                         text: "· Battery " + battery + "%";
                         accessible-role: text;
                         accessible-label: "Battery " + battery + " percent";
+                    }
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.divider;
+                }
+            }
+
+            // Asked once, on whichever page is open
+            if update-choice < 0: Rectangle {
+                vertical-stretch: 0;
+                background: Theme.card;
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Label {
+                            text: "Look for new versions once a day?";
+                            accessible-role: text;
+                        }
+                        Note { text: "OpenM68 would ask GitHub, which sees your IP address. Nothing about you or your mouse is sent, and nothing is installed until you choose Update."; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Btn {
+                                text: "Yes";
+                                label: "Yes, look for new versions once a day";
+                                primary: true;
+                                activated => { root.choose-updates(true); }
+                            }
+                            Btn {
+                                text: "No";
+                                label: "No, do not look for new versions";
+                                activated => { root.choose-updates(false); }
+                            }
+                        }
                     }
                 }
                 Rectangle {
@@ -377,6 +432,38 @@ export component MainWindow inherits Window {
                     padding: 16px;
                     spacing: 12px;
                     alignment: start;
+                    SettingRow {
+                        title: update-version == "" ? "Version " + app-version : "OpenM68 " + update-version + " is available";
+                        note: update-text != "" ? update-text
+                            : update-version != "" ? "You have " + app-version + ". Updating restarts OpenM68; your mouse settings stay as they are."
+                            : "Look for a newer version on GitHub";
+                        if update-state == UpdateState.failed || (update-version != "" && update-state == UpdateState.idle): Btn {
+                            text: update-state == UpdateState.failed ? "Download page" : "What's new";
+                            activated => { root.open-release(); }
+                        }
+                        if update-version != "": Btn {
+                            text: update-state == UpdateState.failed ? "Try again" : "Update";
+                            label: self.text + (update-state == UpdateState.failed ? "" : " to " + update-version);
+                            primary: true;
+                            enabled: update-state != UpdateState.busy;
+                            activated => { root.install-update(); }
+                        }
+                        if update-version == "": Btn {
+                            text: "Check now";
+                            label: "Check for a new version now";
+                            enabled: update-state != UpdateState.busy;
+                            activated => { root.check-updates(); }
+                        }
+                    }
+                    SettingRow {
+                        title: "Look for updates daily";
+                        note: "Asks GitHub once a day, and only tells you";
+                        Toggle {
+                            label: "Look for updates daily";
+                            checked: update-choice == 1;
+                            activated => { root.choose-updates(update-choice != 1); }
+                        }
+                    }
                     SettingRow {
                         title: "Theme";
                         for name[i] in ["Windows", "Light", "Dark"]: Segment {

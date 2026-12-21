@@ -15,6 +15,8 @@ path = "src/lib.rs"
 default = ["gui"]
 # The tray program and settings window. Leave out to build only m68ctl.
 gui = ["dep:slint", "dep:windows-sys", "dep:slint-build", "dep:winresource"]
+# Builds m68sign, which signs releases. Not part of a release.
+sign = []
 
 [[bin]]
 name = "openm68"
@@ -31,6 +33,16 @@ name = "m68rate"
 path = "src/bin/m68rate.rs"
 required-features = ["gui"]
 
+[[bin]]
+name = "m68sign"
+path = "src/bin/m68sign.rs"
+required-features = ["sign"]
+
+[dependencies]
+# Check the signature and contents of updates.
+ed25519-compact = { version = "2", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+
 # Everything that needs Windows is optional on other systems, so the unit tests
 # can run in the Linux build container.
 [target.'cfg(windows)'.dependencies]
@@ -38,6 +50,7 @@ hidapi = { version = "2.6", default-features = false, features = ["windows-nativ
 slint = { version = "1.19.1", optional = true, default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"] }
 windows-sys = { version = "0.59", optional = true, features = [
     "Win32_Foundation",
+    "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",

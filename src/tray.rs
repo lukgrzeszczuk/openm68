@@ -2,16 +2,18 @@
 //! read the battery level, once a minute, while the cable is connected and the settings
 //! window is closed (the window reads it itself while open).
 
-use crate::system::{self, wide};
+use crate::system::{self, wide, ShowUpdate};
+use crate::updater;
 use m68::hid::{Connection, Finder};
 use m68::mouse;
 use m68::protocol::reports_battery;
+use std::sync::OnceLock;
 use std::time::Duration;
 use std::{mem, ptr, thread};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE,
+    Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_USER, NIM_ADD, NIM_DELETE,
     NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW, NOTIFYICON_VERSION_4,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -19,12 +21,21 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 const TRAY_EVENT: u32 = WM_APP + 1;
 /// Sent by the battery thread after each check, so the tooltip is refreshed.
 const BATTERY_CHECKED: u32 = WM_APP + 2;
+/// Sent by the update thread when there is a version the user has not been told about.
+const UPDATE_FOUND: u32 = WM_APP + 3;
+/// Sent by the settings window after an update, so the new version can take over.
+const STOP: u32 = WM_APP + 4;
+const CLASS: &str = "OpenM68Tray";
 const BATTERY_INTERVAL: Duration = Duration::from_secs(60);
+/// How often to see whether the daily check is due.
+const UPDATE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const SELECTED: u32 = WM_USER; // NIN_SELECT
 const KEY_SELECTED: u32 = WM_USER + 1; // NIN_KEYSELECT
+const NOTICE_CLICKED: u32 = WM_USER + 5; // NIN_BALLOONUSERCLICK
 const OPEN: usize = 1;
 const AUTOSTART: usize = 2;
 const EXIT: usize = 3;
+const UPDATE: usize = 4;
 
 /// Opens the settings window, or brings it to the front if it is already open.
 pub fn open_settings() {
@@ -43,7 +54,7 @@ pub fn open_settings() {
 pub fn run() {
     unsafe {
         let instance = GetModuleHandleW(ptr::null());
-        let class_name = wide("OpenM68Tray");
+        let class_name = wide(CLASS);
         let class = WNDCLASSW {
             lpfnWndProc: Some(handle),
             hInstance: instance,
@@ -73,6 +84,7 @@ pub fn run() {
         // A window handle is not Send, so the thread gets it as a number.
         let target = window as isize;
         thread::spawn(move || watch_battery(target));
+        thread::spawn(move || watch_updates(target));
         let mut message: MSG = mem::zeroed();
         while GetMessageW(&mut message, ptr::null_mut(), 0, 0) > 0 {
             TranslateMessage(&message);
@@ -114,10 +126,14 @@ fn tooltip() -> String {
 }
 
 fn set_tip(data: &mut NOTIFYICONDATAW) {
-    let text = wide(&tooltip());
-    let room = data.szTip.len() - 1; // keep the final 0
-    data.szTip = [0; 128];
-    for (out, c) in data.szTip[..room].iter_mut().zip(text) {
+    fill(&mut data.szTip, &tooltip());
+}
+
+/// Copies text into a fixed space, shortened if needed, keeping the final 0.
+fn fill(space: &mut [u16], text: &str) {
+    space.fill(0);
+    let room = space.len() - 1;
+    for (out, c) in space[..room].iter_mut().zip(wide(text)) {
         *out = c;
     }
 }
@@ -127,6 +143,55 @@ unsafe fn update_tip(window: HWND) {
     data.uFlags = NIF_TIP | NIF_SHOWTIP;
     set_tip(&mut data);
     Shell_NotifyIconW(NIM_MODIFY, &data);
+}
+
+/// Tells the user about a new version. Clicking the notice opens the settings window.
+unsafe fn show_notice(window: HWND) {
+    let Some(version) = updater::found() else { return };
+    let mut data = icon_data(window);
+    data.uFlags = NIF_INFO;
+    data.dwInfoFlags = NIIF_USER;
+    fill(&mut data.szInfoTitle, &format!("OpenM68 {version} is available"));
+    fill(&mut data.szInfo, "Click here to see it and update.");
+    Shell_NotifyIconW(NIM_MODIFY, &data);
+}
+
+/// Opens the settings window at the update.
+fn show_update() {
+    static SIGNAL: OnceLock<ShowUpdate> = OnceLock::new();
+    SIGNAL.get_or_init(ShowUpdate::open).ask();
+    open_settings();
+}
+
+/// Closes the tray of the version that was just replaced.
+pub fn stop() {
+    unsafe {
+        let window = FindWindowW(wide(CLASS).as_ptr(), ptr::null());
+        if !window.is_null() {
+            PostMessageW(window, STOP, 0, 0);
+        }
+    }
+}
+
+/// Runs on its own thread for the life of the tray. Looks for a new version once a day, if
+/// the user agreed to that. Without a connection it simply tries again an hour later.
+fn watch_updates(window: isize) {
+    updater::clean_up();
+    thread::sleep(Duration::from_secs(60)); // stay out of the way while Windows starts
+    loop {
+        if updater::due() {
+            let _ = updater::check();
+        }
+        // An open settings window shows the update itself.
+        if system::settings_window().is_none() && updater::daily() == Some(true) {
+            if let Some(version) = updater::found() {
+                if updater::first_notice(version) {
+                    unsafe { PostMessageW(window as HWND, UPDATE_FOUND, 0, 0) };
+                }
+            }
+        }
+        thread::sleep(UPDATE_INTERVAL);
+    }
 }
 
 /// Runs on its own thread for the life of the tray.
@@ -165,6 +230,9 @@ unsafe fn show_menu(window: HWND) {
     let menu = CreatePopupMenu();
     let checked = if system::autostart_enabled() { MF_CHECKED } else { 0 };
     AppendMenuW(menu, MF_STRING, OPEN, wide("Open OpenM68").as_ptr());
+    if let Some(version) = updater::found() {
+        AppendMenuW(menu, MF_STRING, UPDATE, wide(&format!("Update to {version}...")).as_ptr());
+    }
     AppendMenuW(menu, MF_STRING | checked, AUTOSTART, wide("Start with Windows").as_ptr());
     AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
     AppendMenuW(menu, MF_STRING, EXIT, wide("Exit").as_ptr());
@@ -185,6 +253,7 @@ unsafe fn show_menu(window: HWND) {
     DestroyMenu(menu);
     match choice as usize {
         OPEN => open_settings(),
+        UPDATE => show_update(),
         AUTOSTART => system::set_autostart(!system::autostart_enabled()),
         EXIT => {
             if let Some(settings) = system::settings_window() {
@@ -201,9 +270,14 @@ unsafe extern "system" fn handle(window: HWND, message: u32, w: WPARAM, l: LPARA
         TRAY_EVENT => match (l as u32) & 0xFFFF {
             SELECTED | KEY_SELECTED => open_settings(),
             WM_CONTEXTMENU => show_menu(window),
+            NOTICE_CLICKED => show_update(),
             _ => {}
         },
         BATTERY_CHECKED => update_tip(window),
+        UPDATE_FOUND => show_notice(window),
+        STOP => {
+            DestroyWindow(window);
+        }
         WM_DESTROY => {
             Shell_NotifyIconW(NIM_DELETE, &icon_data(window));
             PostQuitMessage(0);

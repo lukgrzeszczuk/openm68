@@ -2,7 +2,8 @@ name: Release
 
 # Pushing a version tag such as v0.1.0 builds the programs and creates a draft
 # release with them. A draft is visible only to the repository's owner until it
-# is published on GitHub, so it can be checked first.
+# is published on GitHub, so it can be checked first. Before publishing, sign it with
+# tools/release/Sign-Update.ps1: the app only installs signed releases (docs/updates.md).
 on:
   push:
     tags: ['v*']

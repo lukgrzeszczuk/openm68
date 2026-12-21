@@ -17,6 +17,7 @@ The mouse has no official software; OpenM68 lets you change its saved settings f
 - MotionSync on or off
 - Shows the mouse's firmware version and battery level (in the window and the tray tooltip)
 - Backs up your original settings before the first change, with a one-click restore
+- Updates itself from GitHub with one click, if you want
 - Undo for the last change, light and dark themes, tray icon, optional start with Windows
 
 It is light: one 9 MB program with nothing to install, about 2 MB of memory in the tray and
@@ -41,8 +42,20 @@ about 5 MB more while the settings window is open.
 Get the zip from the [Releases page](https://github.com/lukgrzeszczuk/openm68/releases),
 unzip it into a folder of your choice and run `openm68.exe`. There is nothing to install.
 Windows SmartScreen may warn about an unknown publisher: choose **More info**, then
-**Run anyway**. To hear about new versions, use **Watch → Custom → Releases** on GitHub;
-the app does not check for updates itself.
+**Run anyway**.
+
+## Updating
+
+From version 0.3.0, OpenM68 asks once whether it may look for new versions daily. When there is
+one, it tells you, and **Update** on the App page downloads it, installs it and restarts the app.
+Nothing is installed without that click. **Check now** on the same page works at any time.
+
+The app contacts only GitHub for this and sends nothing about you or your mouse, though GitHub
+sees your IP address, as with any download. Updates must be signed by the maintainer, or the app
+refuses them. See [docs/updates.md](docs/updates.md).
+
+**Versions 0.1.0 and 0.2.0 cannot update themselves:** exit OpenM68 from its tray icon, then unzip
+the new version over the old folder.
 
 ## Using it
 
@@ -71,7 +84,7 @@ MinGW, and `-Test` runs the unit tests, which use a simulated mouse.
 
 `tools\licences\Make-Notices.ps1` writes `dist\THIRD-PARTY-LICENSES.txt`, the licences of
 every library built into the programs. Releases are built on GitHub when a version tag is
-pushed; see "Releases and updates" in [docs/plan.md](docs/plan.md).
+pushed, and then signed by hand; see [docs/updates.md](docs/updates.md).
 
 ## Project layout
 
@@ -81,9 +94,10 @@ pushed; see "Releases and updates" in [docs/plan.md](docs/plan.md).
 | `src/mouse.rs` | Reading and changing settings safely, with tests |
 | `src/window.rs`, `ui/` | Settings window ([Slint](https://slint.dev)) |
 | `src/tray.rs` | Notification area icon |
+| `src/update.rs`, `src/updater.rs` | Finding, checking and installing new versions |
 | `src/rate.rs`, `src/bin/m68rate.rs` | Report-rate measurement (Windows Raw Input) |
-| `docs/` | Protocol notes, project plan and design research |
-| `tools/` | Analysis and hardware test scripts used during development |
+| `docs/` | Protocol notes, updates and releases, project plan and design research |
+| `tools/` | Scripts for signing releases, analysis and hardware tests |
 
 ## Safety
 

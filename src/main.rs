@@ -1,5 +1,6 @@
 //! Started normally, the app adds its tray icon and opens the settings window.
-//! `--tray` starts only the icon; `--window` runs only the window.
+//! `--tray` starts only the icon; `--window` runs only the window. `--updated` is used by
+//! the version being replaced: it starts normally once that version has closed.
 #![windows_subsystem = "windows"]
 
 #[cfg(windows)]
@@ -7,23 +8,35 @@ mod system;
 #[cfg(windows)]
 mod tray;
 #[cfg(windows)]
+mod updater;
+#[cfg(windows)]
 mod window;
 
 #[cfg(windows)]
 fn main() {
+    const TRAY: &str = "openm68-tray";
+    const WINDOW: &str = "openm68-window";
     let option = std::env::args().nth(1);
-    if option.as_deref() == Some("--window") {
-        if !system::claim("openm68-window") {
-            tray::open_settings();
-        } else if window::run().is_err() {
+    let option = option.as_deref();
+    if option == Some("--window") {
+        let Some(claim) = system::claim(WINDOW) else { return tray::open_settings() };
+        claim.keep();
+        if window::run().is_err() {
             std::process::exit(1);
         }
         return;
     }
-    if option.as_deref() != Some("--tray") {
+    let updated = option == Some("--updated");
+    if updated {
+        drop(system::wait_to_claim(WINDOW));
+        system::wait_until_window_closed();
+    }
+    if option != Some("--tray") {
         tray::open_settings();
     }
-    if system::claim("openm68-tray") {
+    let claim = if updated { system::wait_to_claim(TRAY) } else { system::claim(TRAY) };
+    if let Some(claim) = claim {
+        claim.keep();
         system::migrate_autostart();
         tray::run();
     }

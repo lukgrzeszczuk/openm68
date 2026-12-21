@@ -2,14 +2,22 @@
 
 use m68::backup::{data_dir, from_text, to_text};
 use m68::protocol::Settings;
-use std::{fs, ptr};
-use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, HWND, SYSTEMTIME};
+use std::os::windows::process::CommandExt;
+use std::process::Command;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{fs, ptr, thread};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, HANDLE, HWND, SYSTEMTIME, WAIT_OBJECT_0,
+};
 use windows_sys::Win32::System::Registry::{
     RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
-use windows_sys::Win32::System::Threading::CreateMutexW;
-use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
+use windows_sys::Win32::System::Threading::{
+    CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject, CREATE_NO_WINDOW,
+};
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SW_SHOWNORMAL};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_NAME: &str = "OpenM68";
@@ -21,18 +29,95 @@ pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 
-/// True for the first process that claims this name. The claim lasts until it exits.
-pub fn claim(name: &str) -> bool {
-    // The handle is deliberately kept open for the life of the process.
+/// A name that only one process can hold at a time. Released when dropped or on exit.
+pub struct Claim(HANDLE);
+
+impl Claim {
+    /// Holds the name until the process has ended, when its windows are gone too.
+    pub fn keep(self) {
+        std::mem::forget(self);
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// Claims a name, unless it is taken.
+pub fn claim(name: &str) -> Option<Claim> {
     unsafe {
         let handle = CreateMutexW(ptr::null(), 0, wide(name).as_ptr());
-        !handle.is_null() && GetLastError() != ERROR_ALREADY_EXISTS
+        let taken = GetLastError() == ERROR_ALREADY_EXISTS;
+        (!handle.is_null()).then_some(Claim(handle)).filter(|_| !taken)
     }
+}
+
+/// Claims a name, waiting up to 30 seconds for another process to release it.
+pub fn wait_to_claim(name: &str) -> Option<Claim> {
+    for _ in 0..300 {
+        if let Some(claim) = claim(name) {
+            return Some(claim);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    None
+}
+
+/// Lets the tray ask the settings window to show the update.
+pub struct ShowUpdate(HANDLE);
+
+// Safe because an event can be used from any thread.
+unsafe impl Send for ShowUpdate {}
+unsafe impl Sync for ShowUpdate {}
+
+impl ShowUpdate {
+    /// The request is kept only while a process has this open, so the tray never drops it.
+    pub fn open() -> Self {
+        ShowUpdate(unsafe { CreateEventW(ptr::null(), 0, 0, wide("openm68-show-update").as_ptr()) })
+    }
+
+    pub fn ask(&self) {
+        unsafe { SetEvent(self.0) };
+    }
+
+    /// True once after each request.
+    pub fn asked(&self) -> bool {
+        unsafe { WaitForSingleObject(self.0, 0) == WAIT_OBJECT_0 }
+    }
+}
+
+/// Opens a web page in the default browser.
+pub fn open_page(address: &str) {
+    let (verb, address) = (wide("open"), wide(address));
+    unsafe {
+        ShellExecuteW(ptr::null_mut(), verb.as_ptr(), address.as_ptr(), ptr::null(), ptr::null(), SW_SHOWNORMAL)
+    };
+}
+
+/// Runs a command-line program without showing its window.
+pub fn hidden(command: &mut Command) -> &mut Command {
+    command.creation_flags(CREATE_NO_WINDOW)
+}
+
+pub fn unix_time() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs())
 }
 
 pub fn settings_window() -> Option<HWND> {
     let window = unsafe { FindWindowW(wide(WINDOW_CLASS).as_ptr(), wide(WINDOW_TITLE).as_ptr()) };
     (!window.is_null()).then_some(window)
+}
+
+/// Waits up to 5 seconds, so that a closing window is not mistaken for an open one.
+pub fn wait_until_window_closed() {
+    for _ in 0..50 {
+        if settings_window().is_none() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 pub fn autostart_enabled() -> bool {
@@ -88,7 +173,7 @@ pub fn set_autostart(on: bool) {
     }
 }
 
-fn save(name: &str, text: &str) {
+pub fn save(name: &str, text: &str) {
     // Losing these files only affects convenience, so errors are not shown.
     if let Some(dir) = data_dir() {
         let _ = fs::create_dir_all(&dir);
@@ -96,7 +181,7 @@ fn save(name: &str, text: &str) {
     }
 }
 
-fn load(name: &str) -> Option<String> {
+pub fn load(name: &str) -> Option<String> {
     fs::read_to_string(data_dir()?.join(name)).ok()
 }
 

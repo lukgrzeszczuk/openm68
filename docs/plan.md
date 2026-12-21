@@ -20,6 +20,8 @@ Protocol details and test results are in [protocol.md](protocol.md).
   (mouse 1.17, receiver 1.07/1.02), the version the analysis is based on.
 - Version 0.1.0 is released (2026-12-20). Version 0.2.0 is prepared (2026-12-21): battery level,
   MotionSync, polling rates up to 8000 Hz and `m68rate`.
+- Updates from inside the app are built and tested locally (2026-12-21), for version 0.3.0. See
+  [updates.md](updates.md).
 
 ## Next steps (agreed 2026-12-20)
 
@@ -116,7 +118,8 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 ### 5. App version 3: polish
 
-- [ ] Update checks, code signing and perhaps an installer (see "Releases and updates")
+- [x] Updates from inside the app (2026-12-21, for 0.3.0; see [updates.md](updates.md))
+- [ ] Code signing and perhaps an installer (see "Releases and updates")
 - [ ] M64 Pro support, if someone with that mouse can test it
 
 ## Safety rules
@@ -134,6 +137,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 |---|---|
 | App | Rust, with a small tray program and a separate settings window, to stay light |
 | Window | Slint, under its Royalty-free Licence 2.0, which asks for the AboutSlint credit on an About screen (on the App page) |
+| Updates | One click in the app, from GitHub releases signed with a key kept off GitHub |
 | Builds | Docker, so no developer tools are needed on Windows |
 | Licence | MIT |
 
@@ -167,10 +171,25 @@ button entries (see `protocol.md`, "Button entries").
   from 0.2.0, `m68rate.exe`), `LICENSE` and `THIRD-PARTY-LICENSES.txt`. No installer.
 - **Code signing.** None yet; the README and release notes explain the SmartScreen
   warning.
-- **Updates.** No check in the app. People can use GitHub "Watch → Custom → Releases".
+- **Updates.** No check in the app in 0.1.0 and 0.2.0. Replaced by the decision below.
 
-To release: update the version in `Cargo.toml` (and `Cargo.lock` with a build),
-update `docs/release-notes.md`, commit, then push a tag such as `v0.2.0`.
+### Decided for 0.3.0 (2026-12-21)
+
+- **Updates.** OpenM68 asks once whether it may look for new versions daily, tells the user
+  about them, and installs one after a click on Update. The other options were:
+
+  | Option | Why not |
+  |---|---|
+  | Notify only | Little less code, but people still exit the app, download and unzip by hand |
+  | Fully automatic | A bad release would reach everyone before it can be stopped |
+  | Winget only | Does not tell people in the app; can still be added |
+
+- **Signed updates.** The app accepts only releases signed with a private key that stays on the
+  maintainer's PC, so control of the GitHub account is not enough to push an update.
+- **First version with it.** 0.2.0 cannot update itself, so its users install 0.3.0 by hand. The
+  release notes for 0.3.0 must say so, and describe updating from the app from then on.
+
+How it works, the signing key and the release steps are in [updates.md](updates.md).
 
 ### Still open, for later versions
 
@@ -178,16 +197,5 @@ update `docs/release-notes.md`, commit, then push a tag such as `v0.2.0`.
   to check: free signing for open-source projects (for example SignPath), or a
   paid certificate.
 - **Installer or winget listing.**
-- **How users learn about updates.** Options:
-
-  | Option | Advantage | Drawback |
-  |---|---|---|
-  | No check in the app; GitHub "Watch → Releases" only | Lightest, no network use | Most users never hear of updates |
-  | Optional check that only notifies (off until turned on, or asked once) | Light; the user decides | Contacts GitHub, so it must say so clearly |
-  | Automatic download and install | Easiest for users | More code, more risk; needs signing to be trusted |
-
-- **Installing an update.** The tray program must exit before its file can be
-  replaced, and "Start with Windows" points at the program's path, so moving or
-  renaming it breaks that setting.
 - **Compatibility.** Newer versions must keep reading the settings backup
   (`original-settings.txt`) and other files in the data folder written by older ones.
