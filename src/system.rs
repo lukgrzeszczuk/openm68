@@ -17,6 +17,7 @@ use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::{
     CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject, CREATE_NO_WINDOW,
 };
+use windows_sys::Win32::UI::Input::{RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_REMOVE};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow, SW_SHOWNORMAL};
 
@@ -112,6 +113,20 @@ pub fn unix_time() -> u64 {
 pub fn settings_window() -> Option<HWND> {
     let window = unsafe { FindWindowW(wide(WINDOW_CLASS).as_ptr(), wide(WINDOW_TITLE).as_ptr()) };
     (!window.is_null()).then_some(window)
+}
+
+/// Stops the copy of all mouse and keyboard input (Raw Input) that the window library, winit,
+/// asks Windows for when it starts. The window does not use it, and at high polling rates it
+/// slows down the whole PC's mouse input while the window is in front.
+pub fn stop_raw_input() {
+    let stop = |usage| RAWINPUTDEVICE {
+        usUsagePage: 0x01,
+        usUsage: usage,
+        dwFlags: RIDEV_REMOVE,
+        hwndTarget: ptr::null_mut(),
+    };
+    let devices = [stop(0x02), stop(0x06)]; // mouse and keyboard
+    unsafe { RegisterRawInputDevices(devices.as_ptr(), 2, std::mem::size_of::<RAWINPUTDEVICE>() as u32) };
 }
 
 pub fn settings_in_front() -> bool {

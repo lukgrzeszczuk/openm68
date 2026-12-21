@@ -43,6 +43,7 @@ struct Draft {
 
 pub fn run() -> Result<(), slint::PlatformError> {
     let window = MainWindow::new()?;
+    system::stop_raw_input();
     window.set_stages(ModelRc::new(VecModel::<StageRow>::default()));
     window.set_app_version(env!("CARGO_PKG_VERSION").into());
     window.set_autostart(system::autostart_enabled());

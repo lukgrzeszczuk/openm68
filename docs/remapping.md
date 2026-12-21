@@ -66,8 +66,11 @@ about 8000 moves per second. Windows 11, four runs.
 - [ ] Movement at 8000 Hz with the hook running, compared using `m68rate`
 - [ ] A program running as administrator in front
 
-While the settings window is open, synthetic moves run at about half speed (about 4000 instead of
-7000 per second). Version 0.3.0 does the same without any remapping. The cause is not known yet.
+While the settings window was in front, Windows handled synthetic moves about three times slower
+(6,000 instead of about 19,000 per second, sent as fast as possible), also in 0.3.0 without any
+remapping. The window library, winit, asks for a Raw Input copy of all input, which the window
+never used. The window now switches that off (`stop_raw_input` in `src/system.rs`), and the
+difference is gone.
 
 `m68remap` is not part of releases. It needs a Windows desktop, so GitHub does not run it:
 
