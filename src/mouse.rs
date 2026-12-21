@@ -1,7 +1,8 @@
 //! Reading and changing settings, independent of how the mouse is reached.
 
 use crate::protocol::{
-    decode_rate, decode_stages, decode_version, Read, Report, Settings, Stage, Write, MAX_STAGES,
+    decode_battery, decode_rate, decode_stages, decode_version, Read, Report, Settings, Stage, Write,
+    MAX_STAGES,
 };
 
 pub trait Link {
@@ -15,6 +16,13 @@ pub trait Link {
 
 pub fn read_version(link: &mut impl Link) -> Result<String, String> {
     Ok(decode_version(&link.query(Read::Version)?))
+}
+
+/// The battery level in percent. Only meaningful on firmware that
+/// [`reports_battery`](crate::protocol::reports_battery).
+pub fn read_battery(link: &mut impl Link) -> Result<u8, String> {
+    decode_battery(&link.query(Read::Battery)?)
+        .ok_or_else(|| "The mouse reported a battery level this app does not understand.".into())
 }
 
 pub fn read_settings(link: &mut impl Link) -> Result<Settings, String> {
@@ -154,6 +162,7 @@ mod tests {
                 }
                 Read::Rate => r[1..3].copy_from_slice(&self.settings.rate.to_le_bytes()),
                 Read::ScrollAcceleration => r[1] = self.settings.scroll_acceleration as u8,
+                Read::Battery => r[1] = 97,
             }
             Ok(r)
         }
@@ -236,6 +245,13 @@ mod tests {
         let split = Edit::Dpi { index: 0, x: Some(600), y: None }.apply_to(&s);
         assert_eq!(split.stages[0], Stage { x: 600, y: 400 });
         assert_eq!(Edit::JoinAxes.apply_to(&split).stages[0], Stage { x: 600, y: 600 });
+    }
+
+    #[test]
+    fn reads_the_battery_level() {
+        let mut m = fake(settings(&[400], 0));
+        assert_eq!(read_battery(&mut m), Ok(97));
+        assert!(m.log.is_empty(), "reading must not write anything");
     }
 
     #[test]

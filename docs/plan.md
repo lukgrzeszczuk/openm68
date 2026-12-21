@@ -24,8 +24,10 @@ Protocol details and test results are in [protocol.md](protocol.md).
    The mouse accepts settings over the radio, but the 8K receiver does not pass them on, and
    its radio firmware is signed. Still to do: ask Cherry support about forwarding in the 8K
    receiver and whether a 4K receiver is sold; if one is, support it.
-2. **Battery level in the app.** Reliable on firmware 1.17 (97% read over the cable). Show it
-   while the cable is connected, and say that the app needs firmware 1.17 or later for it.
+2. **Battery level in the app** (done 2026-12-21, not released yet). The window shows it next to
+   the connection while the cable is in, and the last reading otherwise. The tray reads it once
+   a minute while the cable is in and the window is closed, and shows it in its tooltip. On
+   firmware before 1.17 it is hidden and the App page suggests updating.
 3. **Polling rates above 1000 Hz.** The mouse stores 2000, 4000 and 8000 Hz (tested over the
    cable). Still to do: measure the real report rate over wireless with a small tool that
    counts the mouse's movement reports, then offer the rates in the app.
@@ -42,7 +44,7 @@ Protocol details and test results are in [protocol.md](protocol.md).
 | Mouse | Edit DPI stages, with separate X and Y | Tested over cable; separate X and Y are stored, their effect on movement is unchecked |
 | Mouse | Polling rate, 125-8000 Hz | Tested over cable at 500 and 1000 Hz; 2000-8000 Hz are stored, real wireless rate unmeasured |
 | Mouse | Scroll acceleration | Tested over cable |
-| Mouse | Battery level | Over the cable only; wrong on firmware 1.10 (1-2%), believable on 1.17 (97%) |
+| Mouse | Battery level | In the app (window and tray). Over the cable only; wrong on firmware 1.10 (1-2%), believable on 1.17 (97%) |
 | Mouse | Two unidentified on/off settings | Commands found, purpose unknown |
 | Mouse | Saved button remapping | Not implemented in firmware 1.17: the entries are stored and saved, but no code uses them |
 | Mouse | Debounce and lift-off | No command found |

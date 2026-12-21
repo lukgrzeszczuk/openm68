@@ -13,7 +13,7 @@ The mouse has no official software; OpenM68 lets you change its saved settings f
 - Edit up to 8 DPI stages (50-26,000, optionally separate X and Y) and choose the one in use
 - Polling rate: 125, 250, 500 or 1000 Hz
 - Scroll acceleration on or off
-- Shows the mouse's firmware version
+- Shows the mouse's firmware version and battery level (in the window and the tray tooltip)
 - Backs up your original settings before the first change, with a one-click restore
 - Undo for the last change, light and dark themes, tray icon, optional start with Windows
 
@@ -27,8 +27,10 @@ about 5 MB more while the settings window is open.
   settings to the mouse; see [docs/protocol.md](docs/protocol.md).
 - The switch under the mouse chooses what the mouse's own button adjusts: CPI (pointer speed),
   PR (polling rate) or DT (debounce). Debounce can only be changed there.
-- The battery level is not shown, because the mouse reports it unreliably (tested on firmware 1.10).
-- Tested with one M68 Pro on firmware 1.10. The M64 Pro probably works too, but is untested.
+- The battery level can only be read while the cable is connected; afterwards the app shows
+  the last reading and when it was taken. It needs mouse firmware 1.17 or later (Cherry's
+  updater is on their downloads page): older firmware reports 1-2% whatever the charge.
+- Tested with one M68 Pro on firmware 1.10 and 1.17. The M64 Pro probably works too, but is untested.
 - Windows may warn that the program is from an unknown publisher, because it is not signed.
 
 ## Download

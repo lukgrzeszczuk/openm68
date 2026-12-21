@@ -63,6 +63,13 @@ export component MainWindow inherits Window {
     in property <string> last-when;
     in property <string> last-settings;
     in property <string> firmware;
+    // Battery level in percent, or -1 if never read. `battery-live` is true when it was read
+    // over the current cable connection; otherwise `battery-when` says when.
+    in property <int> battery: -1;
+    in property <bool> battery-live;
+    in property <string> battery-when;
+    // False when the mouse's firmware is too old to report the battery level reliably.
+    in property <bool> battery-supported: true;
     in property <string> backup;
     in property <bool> autostart;
     in property <string> app-version;
@@ -140,6 +147,11 @@ export component MainWindow inherits Window {
                             : link == Link.failed ? "Cable connected, not readable" : "Cable connected";
                         accessible-role: text;
                         accessible-label: "Connection: " + self.text;
+                    }
+                    if link == Link.ready && battery-live && battery >= 0: Label {
+                        text: "· Battery " + battery + "%";
+                        accessible-role: text;
+                        accessible-label: "Battery " + battery + " percent";
                     }
                 }
                 Rectangle {
@@ -307,6 +319,21 @@ export component MainWindow inherits Window {
                         Note { text: "These may have been changed on the mouse since then."; }
                     }
                 }
+                if link != Link.reading && battery >= 0: Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 6px;
+                        Label {
+                            text: "Battery " + battery + "%";
+                            font-weight: 600;
+                        }
+                        Note {
+                            text: "Last read over the cable, " + battery-when
+                                + ". The mouse can only report its battery level while the cable is connected.";
+                            wrap: word-wrap;
+                        }
+                    }
+                }
             }
 
             // App page
@@ -367,6 +394,10 @@ export component MainWindow inherits Window {
                                 font-weight: 600;
                             }
                             Label { text: "Mouse firmware: " + (firmware == "" ? "connect the cable to see it" : firmware); }
+                            if !battery-supported: Note {
+                                text: "Update the mouse firmware to 1.17 or later with Cherry's updater to see the battery level.";
+                                wrap: word-wrap;
+                            }
                             Note { text: "An unofficial, open-source app. It is not made or supported by Cherry."; }
                             HorizontalLayout {
                                 alignment: start;

@@ -1,16 +1,25 @@
-//! The small program that stays in the notification area. It never talks to the mouse.
+//! The small program that stays in the notification area. It talks to the mouse only to
+//! read the battery level, once a minute, while the cable is connected and the settings
+//! window is closed (the window reads it itself while open).
 
 use crate::system::{self, wide};
-use std::{mem, ptr};
+use m68::hid::{Connection, Finder};
+use m68::mouse;
+use m68::protocol::reports_battery;
+use std::time::Duration;
+use std::{mem, ptr, thread};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE,
-    NIM_SETVERSION, NOTIFYICONDATAW, NOTIFYICON_VERSION_4,
+    NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW, NOTIFYICON_VERSION_4,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const TRAY_EVENT: u32 = WM_APP + 1;
+/// Sent by the battery thread after each check, so the tooltip is refreshed.
+const BATTERY_CHECKED: u32 = WM_APP + 2;
+const BATTERY_INTERVAL: Duration = Duration::from_secs(60);
 const SELECTED: u32 = WM_USER; // NIN_SELECT
 const KEY_SELECTED: u32 = WM_USER + 1; // NIN_KEYSELECT
 const OPEN: usize = 1;
@@ -61,6 +70,9 @@ pub fn run() {
             return;
         }
         add_icon(window);
+        // A window handle is not Send, so the thread gets it as a number.
+        let target = window as isize;
+        thread::spawn(move || watch_battery(target));
         let mut message: MSG = mem::zeroed();
         while GetMessageW(&mut message, ptr::null_mut(), 0, 0) > 0 {
             TranslateMessage(&message);
@@ -87,12 +99,66 @@ unsafe fn add_icon(window: HWND) {
     if data.hIcon.is_null() {
         data.hIcon = LoadIconW(ptr::null_mut(), IDI_APPLICATION);
     }
-    for (out, c) in data.szTip.iter_mut().zip(wide("OpenM68")) {
-        *out = c;
-    }
+    set_tip(&mut data);
     Shell_NotifyIconW(NIM_ADD, &data);
     data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
     Shell_NotifyIconW(NIM_SETVERSION, &data);
+}
+
+/// "OpenM68", plus the last battery level read and when.
+fn tooltip() -> String {
+    match system::load_battery() {
+        Some((level, when)) => format!("OpenM68\nBattery {level}% ({when})"),
+        None => "OpenM68".into(),
+    }
+}
+
+fn set_tip(data: &mut NOTIFYICONDATAW) {
+    let text = wide(&tooltip());
+    let room = data.szTip.len() - 1; // keep the final 0
+    data.szTip = [0; 128];
+    for (out, c) in data.szTip[..room].iter_mut().zip(text) {
+        *out = c;
+    }
+}
+
+unsafe fn update_tip(window: HWND) {
+    let mut data = icon_data(window);
+    data.uFlags = NIF_TIP | NIF_SHOWTIP;
+    set_tip(&mut data);
+    Shell_NotifyIconW(NIM_MODIFY, &data);
+}
+
+/// Runs on its own thread for the life of the tray.
+fn watch_battery(window: isize) {
+    let mut finder = None;
+    thread::sleep(Duration::from_secs(5)); // let a settings window opened at start appear
+    loop {
+        read_battery(&mut finder);
+        unsafe { PostMessageW(window as HWND, BATTERY_CHECKED, 0, 0) };
+        thread::sleep(BATTERY_INTERVAL);
+    }
+}
+
+/// Saves the battery level if the mouse is on the cable. Any failure is simply skipped.
+fn read_battery(finder: &mut Option<Finder>) {
+    if system::settings_window().is_some() {
+        return;
+    }
+    if finder.is_none() {
+        *finder = Finder::new().ok();
+    }
+    let Some(finder) = finder.as_mut() else { return };
+    if finder.connection() != Connection::Cable {
+        return;
+    }
+    let Ok(mut link) = finder.open() else { return };
+    let supported = mouse::read_version(&mut link).is_ok_and(|v| reports_battery(&v));
+    if supported {
+        if let Ok(level) = mouse::read_battery(&mut link) {
+            system::save_battery(level);
+        }
+    }
 }
 
 unsafe fn show_menu(window: HWND) {
@@ -137,6 +203,7 @@ unsafe extern "system" fn handle(window: HWND, message: u32, w: WPARAM, l: LPARA
             WM_CONTEXTMENU => show_menu(window),
             _ => {}
         },
+        BATTERY_CHECKED => update_tip(window),
         WM_DESTROY => {
             Shell_NotifyIconW(NIM_DELETE, &icon_data(window));
             PostQuitMessage(0);

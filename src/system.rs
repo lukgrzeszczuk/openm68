@@ -121,6 +121,22 @@ pub fn load_last_read() -> Option<(String, Settings)> {
     Some((when, from_text(&text)?))
 }
 
+/// Remembers the last battery level, shared by the window and the tray. Returns the time used.
+pub fn save_battery(level: u8) -> String {
+    let when = now();
+    save("battery.txt", &format!("level={level}\nwhen={when}\n"));
+    when
+}
+
+/// The last battery level read and when it was read.
+pub fn load_battery() -> Option<(u8, String)> {
+    let text = load("battery.txt")?;
+    let mut lines = text.lines();
+    let level = lines.next()?.strip_prefix("level=")?.parse().ok().filter(|l| *l <= 100)?;
+    let when = lines.next()?.strip_prefix("when=")?.to_string();
+    Some((level, when))
+}
+
 fn now() -> String {
     const MONTHS: [&str; 12] =
         ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

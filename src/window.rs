@@ -4,7 +4,7 @@
 use crate::system;
 use m68::hid::{Connection, Finder, HidLink};
 use m68::mouse::{self, Edit};
-use m68::protocol::{Settings, CABLE_RATES, MAX_DPI, MIN_DPI};
+use m68::protocol::{reports_battery, Settings, CABLE_RATES, MAX_DPI, MIN_DPI};
 use m68::{backup, protocol::Stage};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -12,7 +12,10 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// The battery level changes slowly, so it is read again only this often.
+const BATTERY_INTERVAL: Duration = Duration::from_secs(60);
 
 slint::include_modules!();
 
@@ -45,6 +48,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
     if let Some((when, settings)) = system::load_last_read() {
         window.set_last_when(when.into());
         window.set_last_settings(summary(&settings).into());
+    }
+    if let Some((level, when)) = system::load_battery() {
+        window.set_battery(level as i32);
+        window.set_battery_when(when.into());
     }
 
     let (send, receive) = channel();
@@ -267,11 +274,24 @@ struct Worker {
     known: Option<Settings>,
     undo: Option<Settings>,
     failed: Option<Edit>,
+    /// Whether the connected mouse's firmware reports a usable battery level.
+    battery_supported: bool,
+    /// When the battery was last read over the current connection.
+    battery_read: Option<Instant>,
 }
 
 impl Worker {
     fn new(window: slint::Weak<MainWindow>) -> Self {
-        Worker { window, finder: None, link: None, known: None, undo: None, failed: None }
+        Worker {
+            window,
+            finder: None,
+            link: None,
+            known: None,
+            undo: None,
+            failed: None,
+            battery_supported: false,
+            battery_read: None,
+        }
     }
 
     fn run(mut self, commands: Receiver<Command>, checking: &AtomicBool) {
@@ -327,7 +347,13 @@ impl Worker {
             if let Some(finder) = &mut self.finder {
                 let mut link = finder.open()?;
                 let version = mouse::read_version(&mut link)?;
-                self.ui(move |w| w.set_firmware(version.into()));
+                let supported = reports_battery(&version);
+                self.battery_supported = supported;
+                self.battery_read = None;
+                self.ui(move |w| {
+                    w.set_firmware(version.into());
+                    w.set_battery_supported(supported);
+                });
                 self.link = Some(link);
             }
         }
@@ -355,8 +381,27 @@ impl Worker {
                     }
                     self.show(settings);
                 }
+                self.update_battery();
             }
             Err(message) => self.disconnected(message),
+        }
+    }
+
+    /// Reads the battery level if the firmware reports it and it has not been read recently.
+    /// A failure here is not shown: the settings were just read, so the link works.
+    fn update_battery(&mut self) {
+        if !self.battery_supported || self.battery_read.is_some_and(|t| t.elapsed() < BATTERY_INTERVAL) {
+            return;
+        }
+        let Some(link) = self.link.as_mut() else { return };
+        if let Ok(level) = mouse::read_battery(link) {
+            self.battery_read = Some(Instant::now());
+            let when = system::save_battery(level);
+            self.ui(move |w| {
+                w.set_battery(level as i32);
+                w.set_battery_when(when.into());
+                w.set_battery_live(true);
+            });
         }
     }
 
@@ -375,6 +420,7 @@ impl Worker {
     fn disconnected(&mut self, message: String) {
         let had_undo = self.undo.take().is_some();
         self.known = None;
+        self.battery_read = None;
         let link = match self.finder.as_mut().map(Finder::connection) {
             Some(Connection::Cable) | None => Link::Failed,
             Some(Connection::ReceiverOnly) => Link::Receiver,
@@ -382,6 +428,7 @@ impl Worker {
         };
         self.ui(move |w| {
             w.set_link(link);
+            w.set_battery_live(false);
             w.set_link_error(message.into());
             w.set_invalid_stage(-1);
             w.set_can_undo(false);

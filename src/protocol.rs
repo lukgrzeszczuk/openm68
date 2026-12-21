@@ -33,6 +33,8 @@ pub enum Read {
     Stages,
     Rate,
     ScrollAcceleration,
+    /// Reliable from firmware 1.17; 1.10 reports 1-2% whatever the charge.
+    Battery,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +52,7 @@ impl Read {
             Read::Stages => 0x04,
             Read::Rate => 0x06,
             Read::ScrollAcceleration => 0x08,
+            Read::Battery => 0x0F,
         }
     }
 
@@ -149,6 +152,20 @@ pub fn decode_rate(report: &Report) -> u16 {
     u16::from_le_bytes([report[1], report[2]])
 }
 
+/// The battery level in percent, or `None` for a value that cannot be a percentage.
+pub fn decode_battery(report: &Report) -> Option<u8> {
+    (report[1] <= 100).then_some(report[1])
+}
+
+/// Whether this firmware reports a usable battery level: 1.17 and later.
+pub fn reports_battery(version: &str) -> bool {
+    let mut parts = version.split('.').map(|p| p.parse::<u32>().ok());
+    match (parts.next().flatten(), parts.next().flatten()) {
+        (Some(major), Some(minor)) => (major, minor) >= (1, 17),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,6 +192,18 @@ mod tests {
         assert_eq!(x, [400, 800, 1200, 1600, 3200, 4000, 7200, 26000]);
         assert!(stages.iter().all(|s| s.x == s.y));
         assert_eq!(active, 1);
+    }
+
+    #[test]
+    fn battery_needs_firmware_1_17() {
+        // Recorded from a real mouse on firmware 1.17: 97%.
+        assert_eq!(decode_battery(&report(&[0x0F, 0x61])), Some(97));
+        assert_eq!(decode_battery(&report(&[0x0F, 101])), None);
+        assert!(!reports_battery("1.10"));
+        assert!(reports_battery("1.17"));
+        assert!(reports_battery("1.20"));
+        assert!(reports_battery("2.00"));
+        assert!(!reports_battery(""));
     }
 
     #[test]
