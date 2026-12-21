@@ -27,6 +27,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_NAME: &str = "OpenM68";
+/// Written by the installer (tools/installer/openm68.nsi).
+const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenM68";
 /// The class name winit gives its windows.
 const WINDOW_CLASS: &str = "Window Class";
 const WINDOW_TITLE: &str = "OpenM68";
@@ -192,17 +194,57 @@ pub fn set_autostart(on: bool) {
         if !on {
             RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr());
         } else if let Ok(program) = std::env::current_exe() {
-            let command = wide(&format!("\"{}\" --tray", program.display()));
-            RegSetKeyValueW(
-                HKEY_CURRENT_USER,
-                key.as_ptr(),
-                name.as_ptr(),
-                REG_SZ,
-                command.as_ptr().cast(),
-                (command.len() * 2) as u32,
-            );
+            write_text(RUN_KEY, RUN_NAME, &format!("\"{}\" --tray", program.display()));
         }
     }
+}
+
+/// Keeps the version in Windows' list of installed apps right after the app updated itself.
+/// Does nothing for a copy that was not put there by the installer (docs/installer.md).
+pub fn record_version() {
+    let program = std::env::current_exe().ok();
+    let Some(folder) = program.as_ref().and_then(|p| p.parent()).and_then(|f| f.to_str()) else { return };
+    let installed = read_text(UNINSTALL_KEY, "InstallLocation");
+    if !installed.is_some_and(|i| i.to_lowercase() == folder.to_lowercase()) {
+        return;
+    }
+    let version = env!("CARGO_PKG_VERSION");
+    if read_text(UNINSTALL_KEY, "DisplayVersion").as_deref() != Some(version) {
+        write_text(UNINSTALL_KEY, "DisplayVersion", version);
+    }
+}
+
+fn read_text(key: &str, name: &str) -> Option<String> {
+    let mut text = [0u16; 1024];
+    let mut size = std::mem::size_of_val(&text) as u32;
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            wide(key).as_ptr(),
+            wide(name).as_ptr(),
+            RRF_RT_REG_SZ,
+            ptr::null_mut(),
+            text.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    let end = text.iter().position(|c| *c == 0)?;
+    (result == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&text[..end]))
+}
+
+fn write_text(key: &str, name: &str, text: &str) {
+    let text = wide(text);
+    let size = (text.len() * 2) as u32;
+    unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            wide(key).as_ptr(),
+            wide(name).as_ptr(),
+            REG_SZ,
+            text.as_ptr().cast(),
+            size,
+        )
+    };
 }
 
 pub fn save(name: &str, text: &str) {

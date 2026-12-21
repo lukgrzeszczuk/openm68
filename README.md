@@ -128,6 +128,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
 that one run. The programs are put in `dist\`. The build cross-compiles from Linux with Rust and
 MinGW, and `-Test` runs the unit tests, which use a simulated mouse.
 
+`-Installer` also makes the installer; see [docs/installer.md](docs/installer.md).
+
 `tools\licences\Make-Notices.ps1` writes `dist\THIRD-PARTY-LICENSES.txt`, the licences of
 every library built into the programs. Releases are built on GitHub when a version tag is
 pushed, and then signed by hand; see [docs/updates.md](docs/updates.md).

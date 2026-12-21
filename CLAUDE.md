@@ -17,7 +17,7 @@ updates, and without `openm68-update.txt` in the latest release, update checks f
    ```
 
 4. Check that `openm68-update.txt` is attached to the draft, and try the programs in the zip in
-   `dist\release-0.3.0`.
+   `dist\release-0.3.0` and the installer (`openm68-VERSION-setup.exe`) from the draft.
 5. Only then publish it, as the latest release and not as a pre-release.
 
 The private key is `%USERPROFILE%\.openm68-signing\update-key.txt`, and the maintainer has a backup.

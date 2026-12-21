@@ -40,9 +40,11 @@ jobs:
           name="openm68-$VERSION-windows-x64"
           mkdir -p "release/$name"
           cp dist/openm68.exe dist/m68ctl.exe dist/m68rate.exe dist/THIRD-PARTY-LICENSES.txt LICENSE "release/$name/"
+          docker run --rm -v "$PWD:/src" m68-build \
+            sh tools/installer/make-installer.sh "release/$name" "release/openm68-$VERSION-setup.exe"
           cd release
           zip -r -9 "$name.zip" "$name"
-          sha256sum "$name.zip" > SHA256SUMS.txt
+          sha256sum "$name.zip" "openm68-$VERSION-setup.exe" > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Create the draft release
         env:
@@ -51,4 +53,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
             --title "OpenM68 $VERSION" \
             --notes-file docs/release-notes.md \
-            release/*.zip release/SHA256SUMS.txt
+            release/*.zip release/*-setup.exe release/SHA256SUMS.txt

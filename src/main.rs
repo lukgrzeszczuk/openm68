@@ -38,6 +38,7 @@ fn main() {
     if let Some(claim) = claim {
         claim.keep();
         system::migrate_autostart();
+        system::record_version();
         tray::run();
     }
 }

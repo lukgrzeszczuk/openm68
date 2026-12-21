@@ -125,7 +125,9 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 ### 5. App version 3: polish
 
 - [x] Updates from inside the app (2026-12-21, for 0.3.0; see [updates.md](updates.md))
-- [ ] Code signing and perhaps an installer (see "Releases and updates")
+- [x] Installer (2026-12-21, for the version after 0.6.0; see [installer.md](installer.md))
+- [ ] Winget listing, once a release contains the installer
+- [ ] Code signing (see "Releases and updates")
 - [ ] M64 Pro support, if someone with that mouse can test it
 
 ## Safety rules
@@ -200,8 +202,8 @@ How it works, the signing key and the release steps are in [updates.md](updates.
 
 - **Code signing.** Unsigned programs trigger Windows SmartScreen warnings. SignPath was checked and
   is not possible yet (see below). A paid certificate is the other option.
-- **Installer and Winget listing.** Winget would accept OpenM68 unsigned; a small installer should
-  come first (see below).
+- **Winget listing.** Winget would accept OpenM68 unsigned. The installer it needs is built
+  (2026-12-21) and goes into the next release; see [installer.md](installer.md).
 - **Compatibility.** Newer versions must keep reading the settings backup
   (`original-settings.txt`) and other files in the data folder written by older ones.
 
@@ -244,7 +246,5 @@ Winget could install today's zip as a "portable" app, but that fits OpenM68 badl
 - Winget does not notice updates made inside the app. `RequireExplicitUpgrade` leaves such apps out of
   `winget upgrade --all`.
 
-**Proposal (not decided):** first make a small installer for the current user, with a fixed folder, a
-Start menu shortcut and an uninstaller that also stops the tray and removes "Start with Windows". The
-folder stays writable, so updates from inside the app keep working; they must also update the
-version shown in Windows' list of installed apps. Then submit that installer to Winget, and keep the zip.
+**Decided:** a small installer for the current user, described in [installer.md](installer.md). Once a
+release contains it, submit that installer to Winget. The zip stays available.

@@ -1,4 +1,4 @@
-"""Draws assets/icon.ico and assets/icon.png (original artwork, standard library only)."""
+"""Draws icon.ico, icon.png and installer.bmp in assets/ (original artwork, standard library only)."""
 import struct
 import sys
 import zlib
@@ -51,6 +51,22 @@ def png(rows):
             + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
+def panel(w, h, s=4):
+    """The picture at the side of the installer: the mouse on a plain background."""
+    out = b""
+    for py in reversed(range(h)):
+        row = b""
+        for px in range(w):
+            white = 0
+            for i in range(s * s):
+                x, y = (px + (i % s + .5) / s - w / 2) / w, (py + (i // s + .5) / s - h * .4) / w
+                body = inside(x, y, -.21, -.34, .21, .34, .21)
+                white += body and not inside(x, y, -.045, -.24, .045, -.04, .045)
+            row += bytes(round(t + (255 - t) * white / (s * s)) for t in reversed(TEAL))
+        out += row + bytes(-len(row) % 4)
+    return struct.pack("<2sIIIIiiHHIIiiII", b"BM", 54 + len(out), 0, 54, 40, w, h, 1, 24, 0, len(out), 0, 0, 0, 0) + out
+
+
 sizes = [16, 20, 24, 32, 48, 64]
 images = [bmp(draw(n)) for n in sizes]
 offset = 6 + 16 * len(sizes)
@@ -60,3 +76,4 @@ for n, image in zip(sizes, images):
     offset += len(image)
 open(f"{OUT}/icon.ico", "wb").write(ico + b"".join(images))
 open(f"{OUT}/icon.png", "wb").write(png(draw(64)))
+open(f"{OUT}/installer.bmp", "wb").write(panel(328, 628))

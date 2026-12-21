@@ -115,7 +115,7 @@ update. A blocked update is undone (step 6).
    powershell -ExecutionPolicy Bypass -File .\tools\release\Sign-Update.ps1 0.3.0
    ```
 
-4. Try the programs in `dist\release-0.3.0`.
+4. Try the programs in `dist\release-0.3.0`, and the installer from the draft ([installer.md](installer.md)).
 5. Publish the draft on GitHub, as the latest release and not as a pre-release.
 
 **Do not skip step 3.** Without `openm68-update.txt` in the latest release, update checks fail for
