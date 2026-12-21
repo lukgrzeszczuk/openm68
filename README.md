@@ -46,11 +46,14 @@ about 6 MB more while the settings window is open.
 ![The Buttons page, with choices for all apps and for two apps](docs/images/screenshot-buttons.png)
 
 On the **Buttons** page, choose what the wheel button, Back and Forward do: copy, paste, undo,
-media and volume keys, any key or shortcut you record with **Other keys...**, or nothing.
+media and volume keys, any key or shortcut you record with **Other keys...**, a macro, or nothing.
 
 - **Different choices for each app.** Under **Apps**, add a program and change its buttons. The
   choices switch by themselves when that app is in front.
-- **Games.** Some do not allow remapping. Add the game under **Apps** and turn remapping off for
+- **Macros** (from the version after 0.5.0). **Record macro...** records up to 100 keys and shortcuts.
+  One click plays them once, and another click stops them. Do not record passwords: macros are saved
+  as readable text on your PC.
+- **Games.** Some do not allow remapping or macros. Add the game under **Apps** and turn remapping off for
   it: OpenM68 then stops watching the mouse buttons while the game is in front. If you do remap in
   a game, leave the original button unassigned there, because many games still see it.
 - **Only this mouse** is affected, and only while OpenM68 is running, because the PC does the
@@ -59,8 +62,7 @@ media and volume keys, any key or shortcut you record with **Other keys...**, or
   tray menu.
 
 A shortcut is sent once per click; a single key is held for as long as you hold the button. The
-left and right buttons cannot be remapped, and macros are not supported yet. How it works is in
-[docs/remapping.md](docs/remapping.md).
+left and right buttons cannot be remapped. How it works is in [docs/remapping.md](docs/remapping.md).
 
 ## Download
 

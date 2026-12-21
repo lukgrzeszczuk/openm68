@@ -66,6 +66,22 @@ in an app.
   locked file or a crash does not lose any choices (`src/store.rs`). Checked with a locked file and
   by stopping the program 8 times during quick saves.
 
+## Macros (2026-12-21)
+
+A macro is 2 to 100 steps, each a key or a shortcut, saved as `back=ctrl+c tab ctrl+v`.
+
+- **One click plays it once,** with about 30 ms between steps. It does not repeat while the button
+  is held, because that is what games are most likely to forbid. A second click stops it.
+- **It also stops** when remapping is switched off or changed, and within a quarter of a second when
+  an app with remapping off comes to the front. It goes on in other apps, because a macro may open
+  one itself.
+- **Each step is pressed and released in one go,** so no key can stay down.
+- **Recording** looks at the keys about every 10 ms, only while the window is in front and until the
+  user leaves the page. Two keys that go down between two looks can be recorded in the wrong order,
+  so the steps are shown before saving. Saving needs the mouse or a screen reader, because every key
+  is recorded.
+- **Version 0.5.0** skips saved macros, and drops them when it saves a change.
+
 ## Limits to tell users
 
 - Works only while OpenM68 is running.
@@ -86,7 +102,11 @@ in an app.
       and leaves its buttons normal, remapping resumes afterwards, and an app can have its own
 - [x] The Apps list: adding a running app or a program file, changing, switching off and removing
 - [x] Choices for each app with the real mouse, checked by the user
-- [ ] The same with a Store app, and confirmed in a full-screen game
+- [x] `m68remap`, macros: order, playing again, and stopping by a second click, by switching
+      remapping off and by switching apps
+- [x] Recording a macro with real key presses, removing a step, saving, and leaving the page
+- [ ] Macros with the real mouse
+- [ ] Choices for each app with a Store app, and confirmed in a full-screen game
 - [ ] A real second mouse
 - [ ] Movement at 8000 Hz with the hook running, compared using `m68rate`
 - [ ] A program running as administrator in front

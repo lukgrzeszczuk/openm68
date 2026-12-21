@@ -25,12 +25,71 @@ impl Button {
     }
 }
 
-/// A button and the Windows virtual-key codes it presses, modifiers first. Without keys the
-/// button does nothing.
+/// Windows virtual-key codes that are pressed together, modifiers first.
+pub type Keys = Vec<u16>;
+
+/// What a remapped button does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Job {
+    /// Without keys the button does nothing.
+    Keys(Keys),
+    /// Two or more steps, played one after the other.
+    Macro(Vec<Keys>),
+}
+
+/// More than anyone needs, and few enough that a macro ends within seconds.
+pub const MAX_STEPS: usize = 100;
+
+impl Job {
+    /// Reads `ctrl+c`, `none`, or a macro: steps with spaces between them.
+    pub fn parse(text: &str) -> Result<Job, String> {
+        if text.trim().eq_ignore_ascii_case("none") {
+            return Ok(Job::Keys(Vec::new()));
+        }
+        let steps = text.split_whitespace().map(parse_keys).collect::<Result<Vec<_>, _>>()?;
+        Job::from_steps(steps).ok_or(format!("a button needs 1 to {MAX_STEPS} steps"))
+    }
+
+    /// A single step is an ordinary key or shortcut.
+    pub fn from_steps(mut steps: Vec<Keys>) -> Option<Job> {
+        match steps.len() {
+            1 => steps.pop().map(Job::Keys),
+            2..=MAX_STEPS => Some(Job::Macro(steps)),
+            _ => None,
+        }
+    }
+
+    /// The opposite of `parse`.
+    pub fn text(&self) -> String {
+        match self {
+            Job::Keys(keys) if keys.is_empty() => "none".into(),
+            Job::Keys(keys) => keys_text(keys),
+            Job::Macro(steps) => steps.iter().map(|s| keys_text(s)).collect::<Vec<_>>().join(" "),
+        }
+    }
+
+    /// For people: `Ctrl + C`, or `Macro: Ctrl + C, Tab, Ctrl + V`.
+    pub fn label(&self) -> String {
+        match self {
+            Job::Keys(keys) if keys.is_empty() => "Nothing".into(),
+            Job::Keys(keys) => keys_label(keys),
+            Job::Macro(steps) if steps.len() > 8 => {
+                format!("Macro: {}, ... ({} steps)", steps_label(&steps[..6]), steps.len())
+            }
+            Job::Macro(steps) => format!("Macro: {}", steps_label(steps)),
+        }
+    }
+}
+
+pub fn steps_label(steps: &[Keys]) -> String {
+    steps.iter().map(|s| keys_label(s)).collect::<Vec<_>>().join(", ")
+}
+
+/// A button and its new job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rule {
     pub button: Button,
-    pub keys: Vec<u16>,
+    pub job: Job,
 }
 
 /// Choices for one app, used while it is in front.
@@ -42,22 +101,23 @@ pub struct App {
     pub name: String,
     pub enabled: bool,
     /// Buttons that differ from the choices for all apps. `None` is the button's normal job.
-    pub buttons: Vec<(Button, Option<Vec<u16>>)>,
+    pub buttons: Vec<(Button, Option<Job>)>,
 }
 
 impl App {
     /// `None` means that this app has no choice of its own for the button.
-    pub fn choice(&self, button: Button) -> Option<&Option<Vec<u16>>> {
+    pub fn choice(&self, button: Button) -> Option<&Option<Job>> {
         self.buttons.iter().find(|b| b.0 == button).map(|b| &b.1)
     }
 
-    pub fn set(&mut self, button: Button, choice: Option<Option<Vec<u16>>>) {
+    pub fn set(&mut self, button: Button, choice: Option<Option<Job>>) {
         self.buttons.retain(|b| b.0 != button);
         self.buttons.extend(choice.map(|c| (button, c)));
     }
 }
 
 /// The saved choices. `buttons.txt` has a `button=keys` line for each remapped button. Lines
+/// A macro has a space between its steps, which version 0.5.0 skips. Lines
 /// for one app have four parts with tabs between them, because file names can contain anything
 /// else, and because version 0.4.0 skips such lines: `app`, the file name, what, and the value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,13 +154,13 @@ impl Config {
                         }
                     }
                     _ => {
-                        if let (Some(button), Ok(keys)) = (Button::from_name(what), parse_keys(value)) {
-                            app.set(button, Some(Some(keys)));
+                        if let (Some(button), Ok(job)) = (Button::from_name(what), Job::parse(value)) {
+                            app.set(button, Some(Some(job)));
                         }
                     }
                 }
             } else if let Ok(rule) = parse_rule(line) {
-                config.set(rule.button, Some(rule.keys));
+                config.set(rule.button, Some(rule.job));
             }
         }
         config
@@ -109,29 +169,29 @@ impl Config {
     pub fn to_text(&self) -> String {
         let mut text = format!("enabled={}\n", self.enabled as u8);
         for rule in &self.rules {
-            text += &format!("{}={}\n", rule.button.name(), keys_text(&rule.keys));
+            text += &format!("{}={}\n", rule.button.name(), rule.job.text());
         }
         for app in &self.apps {
             let mut line = |what: &str, value: &str| text += &format!("app\t{}\t{what}\t{value}\n", app.exe);
             line("name", &app.name);
             line("remap", if app.enabled { "1" } else { "0" });
-            for (button, keys) in &app.buttons {
-                line(button.name(), &keys.as_ref().map_or(NORMAL.into(), |k| keys_text(k)));
+            for (button, job) in &app.buttons {
+                line(button.name(), &job.as_ref().map_or(NORMAL.into(), Job::text));
             }
         }
         text
     }
 
     /// `None` gives the button its normal job back.
-    pub fn set(&mut self, button: Button, keys: Option<Vec<u16>>) {
+    pub fn set(&mut self, button: Button, job: Option<Job>) {
         self.rules.retain(|r| r.button != button);
-        if let Some(keys) = keys {
-            self.rules.push(Rule { button, keys });
+        if let Some(job) = job {
+            self.rules.push(Rule { button, job });
         }
     }
 
-    pub fn keys(&self, button: Button) -> Option<&[u16]> {
-        self.rules.iter().find(|r| r.button == button).map(|r| r.keys.as_slice())
+    pub fn job(&self, button: Button) -> Option<&Job> {
+        self.rules.iter().find(|r| r.button == button).map(|r| &r.job)
     }
 
     pub fn app(&self, exe: &str) -> Option<&App> {
@@ -159,11 +219,11 @@ impl Config {
         if !self.enabled || app.is_some_and(|a| !a.enabled) {
             return Vec::new();
         }
-        let keys = |button| match app.and_then(|a| a.choice(button)) {
+        let job = |button| match app.and_then(|a| a.choice(button)) {
             Some(choice) => choice.clone(),
-            None => self.keys(button).map(Into::into),
+            None => self.job(button).cloned(),
         };
-        BUTTONS.into_iter().filter_map(|button| Some(Rule { button, keys: keys(button)? })).collect()
+        BUTTONS.into_iter().filter_map(|button| Some(Rule { button, job: job(button)? })).collect()
     }
 
     /// Whether any button is remapped anywhere, also while `enabled` is off.
@@ -179,17 +239,19 @@ pub enum Action {
     Pass,
     /// Hide it, and press and release these keys at once. Used for shortcuts such as Ctrl+C,
     /// so that Ctrl cannot stay down if the program is stopped before the button is released.
-    Tap(Vec<u16>),
+    Tap(Keys),
     /// Hide it, and hold this single key until the button is released.
-    Press(Vec<u16>),
+    Press(Keys),
+    /// Hide it, and play these steps once.
+    Play(Vec<Keys>),
     /// Hide it, and release these keys, already in release order.
-    Release(Vec<u16>),
+    Release(Keys),
 }
 
 #[derive(Default)]
 pub struct Remapper {
-    /// Buttons whose press was replaced, so their release must be too.
-    held: Vec<Rule>,
+    /// Buttons whose press was replaced, so their release must be too, and the keys they hold.
+    held: Vec<(Button, Keys)>,
 }
 
 impl Remapper {
@@ -197,29 +259,28 @@ impl Remapper {
     /// press did, whatever the rules are by then, so no key can stay down.
     pub fn handle(&mut self, button: Button, down: bool, rules: &[Rule]) -> Action {
         if !down {
-            return match self.held.iter().position(|r| r.button == button) {
-                Some(i) => Action::Release(reversed(self.held.remove(i).keys)),
+            return match self.held.iter().position(|h| h.0 == button) {
+                Some(i) => Action::Release(reversed(self.held.remove(i).1)),
                 None => Action::Pass,
             };
         }
-        if self.held.iter().any(|r| r.button == button) {
+        if self.held.iter().any(|h| h.0 == button) {
             return Action::Pass;
         }
-        match rules.iter().find(|r| r.button == button) {
-            Some(rule) => {
-                let keys = rule.keys.clone();
-                let tap = keys.len() > 1;
-                // After a tap there is nothing left to release, only the button to hide.
-                self.held.push(Rule { button, keys: if tap { Vec::new() } else { keys.clone() } });
-                if tap { Action::Tap(keys) } else { Action::Press(keys) }
-            }
-            None => Action::Pass,
-        }
+        let Some(rule) = rules.iter().find(|r| r.button == button) else { return Action::Pass };
+        // After a tap or a macro there is nothing left to release, only the button to hide.
+        let (action, holds) = match rule.job.clone() {
+            Job::Macro(steps) => (Action::Play(steps), Vec::new()),
+            Job::Keys(keys) if keys.len() > 1 => (Action::Tap(keys), Vec::new()),
+            Job::Keys(keys) => (Action::Press(keys.clone()), keys),
+        };
+        self.held.push((button, holds));
+        action
     }
 
     /// Keys still down, in release order. For stopping while a button is held.
     pub fn release_all(&mut self) -> Vec<u16> {
-        reversed(self.held.drain(..).flat_map(|r| r.keys).collect())
+        reversed(self.held.drain(..).flat_map(|h| h.1).collect())
     }
 }
 
@@ -234,17 +295,14 @@ pub fn parse_rule(text: &str) -> Result<Rule, String> {
     let name = button.trim().to_lowercase();
     let button = Button::from_name(&name)
         .ok_or(format!("unknown button '{name}': use middle, back or forward"))?;
-    Ok(Rule { button, keys: parse_keys(keys)? })
+    Ok(Rule { button, job: Job::parse(keys)? })
 }
 
-/// Reads keys such as `ctrl+c`. `none` means no keys.
-pub fn parse_keys(text: &str) -> Result<Vec<u16>, String> {
+/// Reads keys such as `ctrl+c`.
+fn parse_keys(text: &str) -> Result<Keys, String> {
     let mut codes = Vec::new();
-    if text.trim().eq_ignore_ascii_case("none") {
-        return Ok(codes);
-    }
     for name in text.split('+') {
-        let name = name.trim().to_lowercase();
+        let name = name.to_lowercase();
         let code = known_keys().find(|k| k.1 == name).ok_or(format!("unknown key '{name}'"))?.0;
         if codes.contains(&code) {
             return Err(format!("key '{name}' is there twice"));
@@ -255,18 +313,12 @@ pub fn parse_keys(text: &str) -> Result<Vec<u16>, String> {
 }
 
 /// The opposite of `parse_keys`.
-pub fn keys_text(keys: &[u16]) -> String {
-    if keys.is_empty() {
-        return "none".into();
-    }
+fn keys_text(keys: &[u16]) -> String {
     names(keys, |k| k.1).join("+")
 }
 
 /// For people: `Ctrl + C`.
-pub fn keys_label(keys: &[u16]) -> String {
-    if keys.is_empty() {
-        return "Nothing".into();
-    }
+fn keys_label(keys: &[u16]) -> String {
     names(keys, |k| k.2).join(" + ")
 }
 
@@ -387,9 +439,47 @@ impl Recorder {
     }
 }
 
+/// Turns the keys held down, looked at many times a second, into the steps of a macro. Each
+/// normal key is a step when it goes down, with the modifiers held at that moment.
+#[derive(Default)]
+pub struct MacroRecorder {
+    /// Set once every key has been up.
+    ready: bool,
+    down: Vec<u16>,
+    pub steps: Vec<Keys>,
+}
+
+impl MacroRecorder {
+    /// Returns true if a step was added.
+    pub fn step(&mut self, down: &[u16]) -> bool {
+        if !self.ready {
+            self.ready = down.is_empty();
+            return false;
+        }
+        let before = self.steps.len();
+        for key in down.iter().filter(|k| !MODIFIERS.contains(k) && !self.down.contains(k)) {
+            if self.steps.len() < MAX_STEPS {
+                self.steps.push(MODIFIERS.into_iter().filter(|m| down.contains(m)).chain([*key]).collect());
+            }
+        }
+        self.down = down.to_vec();
+        self.steps.len() > before
+    }
+
+    /// Ignores keys until all have been up, for when another window has been in front.
+    pub fn pause(&mut self) {
+        self.ready = false;
+        self.down.clear();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn keys(codes: &[u16]) -> Job {
+        Job::Keys(codes.into())
+    }
 
     fn rules(rule: &str) -> Vec<Rule> {
         vec![parse_rule(rule).unwrap()]
@@ -398,7 +488,7 @@ mod tests {
     #[test]
     fn reads_rules() {
         let rule = parse_rule("Back = Ctrl+Shift+F12").unwrap();
-        assert_eq!(rule, Rule { button: Button::Back, keys: vec![0xA2, 0xA0, 0x7B] });
+        assert_eq!(rule, Rule { button: Button::Back, job: keys(&[0xA2, 0xA0, 0x7B]) });
         for bad in ["back", "left=a", "back=", "back=ctrl+", "back=f25", "back=f0", "back=a+a", "back=é"] {
             assert!(parse_rule(bad).is_err(), "{bad}");
         }
@@ -411,40 +501,40 @@ mod tests {
             assert!(!codes[..i].contains(code), "{code:#x} is there twice");
             assert_eq!(parse_keys(&keys_text(&[*code])), Ok(vec![*code]));
         }
-        assert_eq!(keys_label(&[0xA2, 0x43]), "Ctrl + C");
-        assert_eq!(keys_label(&[]), "Nothing");
+        assert_eq!(keys(&[0xA2, 0x43]).label(), "Ctrl + C");
+        assert_eq!(keys(&[]).label(), "Nothing");
     }
 
     #[test]
     fn saves_and_loads_choices() {
         let mut config = Config::default();
-        config.set(Button::Back, Some(vec![0xA2, 0x43]));
-        config.set(Button::Forward, Some(vec![]));
-        config.set(Button::Middle, Some(vec![0x20]));
+        config.set(Button::Back, Some(keys(&[0xA2, 0x43])));
+        config.set(Button::Forward, Some(keys(&[])));
+        config.set(Button::Middle, Some(keys(&[0x20])));
         config.set(Button::Middle, None);
         config.enabled = false;
         assert_eq!(config.to_text(), "enabled=0\nback=ctrl+c\nforward=none\n");
         assert_eq!(Config::from_text(&config.to_text()), config);
         assert!(config.rules_for(None).is_empty());
-        assert_eq!(config.keys(Button::Middle), None);
-        assert_eq!(config.keys(Button::Forward), Some(&[][..]));
+        assert_eq!(config.job(Button::Middle), None);
+        assert_eq!(config.job(Button::Forward), Some(&keys(&[])));
     }
 
     #[test]
     fn skips_lines_it_does_not_know() {
         let config = Config::from_text("back=launch:calc\nwheel=x\n\nforward=f5\r\nforward=f6\n");
-        assert_eq!(config.rules_for(None), [Rule { button: Button::Forward, keys: vec![0x75] }]);
+        assert_eq!(config.rules_for(None), [Rule { button: Button::Forward, job: keys(&[0x75]) }]);
         assert_eq!(Config::from_text(""), Config::default());
     }
 
     #[test]
     fn apps_can_differ_from_the_choices_for_all_apps() {
         let mut config = Config::default();
-        config.set(Button::Back, Some(vec![0x43]));
-        config.set(Button::Forward, Some(vec![0x56]));
+        config.set(Button::Back, Some(keys(&[0x43])));
+        config.set(Button::Forward, Some(keys(&[0x56])));
         let app = config.add_app("Chrome.exe", "Google\tChrome");
         app.set(Button::Back, Some(None));
-        app.set(Button::Middle, Some(Some(vec![])));
+        app.set(Button::Middle, Some(Some(keys(&[]))));
         config.add_app("game.exe", "A = Game").enabled = false;
         config.add_app("game.exe", "again");
 
@@ -452,7 +542,7 @@ mod tests {
         assert_eq!(config.apps.len(), 2);
         assert_eq!(config.apps[0].name, "Google Chrome");
         assert_eq!(config.apps[1].name, "A = Game");
-        let rule = |button, keys: &[u16]| Rule { button, keys: keys.into() };
+        let rule = |button, codes: &[u16]| Rule { button, job: keys(codes) };
         let normal = [rule(Button::Back, &[0x43]), rule(Button::Forward, &[0x56])];
         assert_eq!(config.rules_for(None), normal);
         assert_eq!(config.rules_for(Some("other.exe")), normal);
@@ -465,7 +555,7 @@ mod tests {
         let mut config = Config::default();
         config.add_app("a.exe", "A").set(Button::Back, Some(None));
         assert!(!config.has_rules());
-        config.app_mut("a.exe").unwrap().set(Button::Back, Some(Some(vec![0x43])));
+        config.app_mut("a.exe").unwrap().set(Button::Back, Some(Some(keys(&[0x43]))));
         assert!(config.has_rules());
         assert!(config.rules_for(None).is_empty());
         config.app_mut("a.exe").unwrap().enabled = false;
@@ -476,7 +566,7 @@ mod tests {
     fn version_0_4_0_skips_the_lines_for_apps() {
         // It reads every line but `enabled=` as button=keys, so none of these may be that.
         let mut config = Config::default();
-        config.add_app("back=a.exe", "back=b").set(Button::Back, Some(Some(vec![0x43])));
+        config.add_app("back=a.exe", "back=b").set(Button::Back, Some(Some(keys(&[0x43]))));
         assert!(config.to_text().lines().skip(1).all(|line| parse_rule(line).is_err()));
     }
 
@@ -484,7 +574,7 @@ mod tests {
     fn taps_shortcuts_and_holds_single_keys() {
         let (mut r, copy) = (Remapper::default(), rules("back=ctrl+c"));
         assert_eq!(r.handle(Button::Back, true, &copy), Action::Tap(vec![0xA2, 0x43]));
-        assert!(r.held[0].keys.is_empty());
+        assert!(r.held[0].1.is_empty());
         assert_eq!(r.handle(Button::Back, false, &copy), Action::Release(vec![]));
         assert_eq!(r.handle(Button::Back, false, &copy), Action::Pass);
 
@@ -532,5 +622,38 @@ mod tests {
         let mut r = Recorder::default();
         r.step(&[]);
         assert_eq!(r.step(&[0x1B]), Some(Recorded::Cancelled));
+    }
+
+    #[test]
+    fn reads_and_plays_a_macro() {
+        let rules = rules("back=ctrl+c  tab ctrl+v");
+        let steps = vec![vec![0xA2, 0x43], vec![0x09], vec![0xA2, 0x56]];
+        assert_eq!(rules[0].job, Job::Macro(steps.clone()));
+        assert_eq!(rules[0].job.text(), "ctrl+c tab ctrl+v");
+        assert_eq!(rules[0].job.label(), "Macro: Ctrl + C, Tab, Ctrl + V");
+        let mut r = Remapper::default();
+        assert_eq!(r.handle(Button::Back, true, &rules), Action::Play(steps));
+        assert_eq!(r.handle(Button::Back, false, &rules), Action::Release(vec![]));
+
+        assert!(Job::parse(&"a ".repeat(MAX_STEPS)).unwrap().label().ends_with("A, ... (100 steps)"));
+        for bad in ["a ".repeat(MAX_STEPS + 1).as_str(), "", " ", "a none", "a + b"] {
+            assert!(Job::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn records_a_macro() {
+        let mut r = MacroRecorder::default();
+        // Enter is still down from starting. Then Shift+H, and I pressed before H is let go.
+        let seen: [&[u16]; 9] =
+            [&[0x0D], &[], &[0xA0], &[0xA0, 0x48], &[0xA0, 0x48], &[0x48, 0x49], &[0x49], &[], &[0x1B]];
+        let added: Vec<bool> = seen.iter().map(|down| r.step(down)).collect();
+        assert_eq!(added, [false, false, false, true, false, true, false, false, true]);
+        assert_eq!(r.steps, [vec![0xA0, 0x48], vec![0x49], vec![0x1B]]);
+
+        r.pause();
+        assert!(!r.step(&[0x41]), "a key still down from another window");
+        assert!(!r.step(&[]));
+        assert!(r.step(&[0x41]));
     }
 }

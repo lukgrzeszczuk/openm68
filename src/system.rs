@@ -17,11 +17,13 @@ use windows_sys::Win32::System::Registry::{
 };
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject, CREATE_NO_WINDOW,
+    CreateEventW, CreateMutexW, GetCurrentProcessId, SetEvent, WaitForSingleObject, CREATE_NO_WINDOW,
 };
 use windows_sys::Win32::UI::Input::{RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_REMOVE};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
-use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow, SW_SHOWNORMAL};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    FindWindowW, GetForegroundWindow, GetWindowThreadProcessId, SW_SHOWNORMAL,
+};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_NAME: &str = "OpenM68";
@@ -131,8 +133,13 @@ pub fn stop_raw_input() {
     unsafe { RegisterRawInputDevices(devices.as_ptr(), 2, std::mem::size_of::<RAWINPUTDEVICE>() as u32) };
 }
 
+/// Whether the window in front belongs to this process.
 pub fn settings_in_front() -> bool {
-    settings_window().is_some_and(|w| w == unsafe { GetForegroundWindow() })
+    let mut process = 0;
+    unsafe {
+        GetWindowThreadProcessId(GetForegroundWindow(), &mut process);
+        process == GetCurrentProcessId()
+    }
 }
 
 /// Waits up to 5 seconds, so that a closing window is not mistaken for an open one.

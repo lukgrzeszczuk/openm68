@@ -6,8 +6,9 @@
 mod test {
     use m68::apps;
     use m68::hook::{is_m68, Hook};
-    use m68::remap::{parse_rule, Config};
+    use m68::remap::{parse_rule, Config, Job};
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use std::sync::Mutex;
     use std::time::{Duration, Instant};
     use std::{mem, ptr, thread};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -19,6 +20,8 @@ mod test {
     const CTRL: i32 = 0xA2;
     /// Back presses and releases that got past the hook.
     static ARRIVED: AtomicU32 = AtomicU32::new(0);
+    /// Keys that the test window has received while in front.
+    static TYPED: Mutex<Vec<u16>> = Mutex::new(Vec::new());
     static STOP_MOVES: AtomicBool = AtomicBool::new(false);
 
     pub fn run() -> Result<(), String> {
@@ -60,6 +63,12 @@ mod test {
             WM_XBUTTONDOWN | WM_XBUTTONUP => {
                 ARRIVED.fetch_add(1, Ordering::SeqCst);
                 return 1;
+            }
+            WM_KEYDOWN => {
+                if let Ok(mut typed) = TYPED.lock() {
+                    typed.push(w as u16);
+                }
+                return 0;
             }
             WM_DESTROY => PostQuitMessage(0),
             _ => {}
@@ -178,16 +187,69 @@ mod test {
 
         config.app_mut(&own).ok_or("lost the app")?.enabled = true;
         config.set(m68::remap::Button::Back, None);
-        config.app_mut(&own).ok_or("lost the app")?.set(m68::remap::Button::Back, Some(Some(vec![F24 as u16])));
+        config.app_mut(&own).ok_or("lost the app")?.set(m68::remap::Button::Back, Some(Some(Job::Keys(vec![F24 as u16]))));
         let hook = Hook::start(config, synthetic)?;
         press(window, true);
         press(window, false);
         let elsewhere = arrived() == 2 && !pressed(F24);
         activate(window);
         let ok = elsewhere && holds(window, 3) && arrived() == 0;
-        unsafe { SetForegroundWindow(before as HWND) };
         drop(hook);
-        check("an app can have remapping of its own", ok)
+        check("an app can have remapping of its own", ok)?;
+        let result = macros(window, before, &own);
+        unsafe { SetForegroundWindow(before as HWND) };
+        result
+    }
+
+    /// Plays macros into the test window, which is in front.
+    fn macros(window: isize, before: isize, own: &str) -> Result<(), String> {
+        let typed = || TYPED.lock().map(|mut t| mem::take(&mut *t)).unwrap_or_default();
+        let click = || {
+            press(window, true);
+            press(window, false);
+        };
+        let wait = |ms| thread::sleep(Duration::from_millis(ms));
+        typed();
+        let hook = start("back=f24 shift+f23 f24 f22", synthetic)?;
+        click();
+        wait(500);
+        let keys = typed();
+        check(&format!("a macro plays its steps in order: {keys:x?}"), keys == [0x87, 0x10, 0x86, 0x87, 0x85])?;
+        click();
+        wait(500);
+        check("and again with the next click", typed().len() == 5 && !is_down(0xA0))?;
+        drop(hook);
+
+        let long = format!("back={}", "f24 ".repeat(100));
+        let hook = start(&long, synthetic)?;
+        click();
+        wait(300);
+        click();
+        wait(100);
+        let count = typed().len();
+        wait(400);
+        check(&format!("a second click stops it, after {count} of 100 steps"), (3..60).contains(&count) && typed().is_empty())?;
+
+        click();
+        wait(300);
+        drop(hook);
+        let count = typed().len();
+        wait(400);
+        check("stopping the remapping stops it", (3..60).contains(&count) && typed().is_empty() && !is_down(F24))?;
+
+        // Start it in the other app, then switch to this one, which has remapping off.
+        let mut off = config(&long)?;
+        off.add_app(own, "This test").enabled = false;
+        unsafe { SetForegroundWindow(before as HWND) };
+        wait(400);
+        let hook = Hook::start(off, synthetic)?;
+        click();
+        activate(window);
+        typed();
+        wait(400);
+        let ok = typed().is_empty();
+        drop(hook);
+        check("switching to an app without remapping stops it", ok && !is_down(F24))
     }
 
     /// Brings the test window to the front with a real click on it.

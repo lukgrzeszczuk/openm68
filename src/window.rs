@@ -8,7 +8,7 @@ use m68::apps::{self, Program};
 use m68::hook::keys_down;
 use m68::mouse::{self, Edit};
 use m68::protocol::{reports_battery, Settings, MAX_DPI, MIN_DPI};
-use m68::remap::{keys_label, keys_text, parse_keys, App, Button, Config, Recorded, Recorder, BUTTONS};
+use m68::remap::{steps_label, App, Button, Config, Job, MacroRecorder, Recorded, Recorder, BUTTONS};
 use m68::{backup, protocol::Stage};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -137,6 +137,7 @@ fn connect(window: &MainWindow, send: &Sender<Command>, draft: &Rc<RefCell<Optio
 
     connect_updates(window, commit.clone());
     connect_buttons(window);
+    connect_macros(window);
 
     window.on_draft({
         let (window, draft) = (window.as_weak(), draft.clone());
@@ -244,14 +245,14 @@ fn normal_job(button: Button) -> &'static str {
 fn button_row(config: &Config, app: Option<&App>, button: Button) -> ButtonRow {
     let row = |keys: String, label: String| ButtonRow { keys: keys.into(), label: label.into() };
     let normal = || format!("Normal: {}", normal_job(button));
-    match (app, app.and_then(|a| a.choice(button)), config.keys(button)) {
-        (_, Some(Some(keys)), _) => row(keys_text(keys), keys_label(keys)),
+    match (app, app.and_then(|a| a.choice(button)), config.job(button)) {
+        (_, Some(Some(job)), _) => row(job.text(), job.label()),
         (_, Some(None), _) => row("normal".into(), normal()),
-        (Some(_), None, keys) => {
-            let general = keys.map_or(normal_job(button).into(), keys_label);
+        (Some(_), None, job) => {
+            let general = job.map_or(normal_job(button).into(), Job::label);
             row(String::new(), format!("As in all apps: {general}"))
         }
-        (None, None, Some(keys)) => row(keys_text(keys), keys_label(keys)),
+        (None, None, Some(job)) => row(job.text(), job.label()),
         (None, None, None) => row(String::new(), normal()),
     }
 }
@@ -269,8 +270,12 @@ fn app_summary(app: &App) -> String {
                 Button::Back => "Back",
                 Button::Forward => "Forward",
             };
-            let keys = app.choice(button)?.as_ref().map_or("normal".into(), |k| keys_label(k));
-            Some(format!("{name}: {keys}"))
+            let job = match app.choice(button)? {
+                None => "normal".into(),
+                Some(Job::Macro(steps)) => format!("macro, {} steps", steps.len()),
+                Some(job) => job.label(),
+            };
+            Some(format!("{name}: {job}"))
         })
         .collect();
     if own.is_empty() { "As in all apps".into() } else { own.join(", ") }
@@ -306,7 +311,7 @@ fn show_buttons(window: &MainWindow) {
 /// Gives a button a new job, for all apps or the app being edited. Takes the texts that
 /// `ButtonRow` uses.
 fn set_button(config: &mut Config, app: &str, button: Button, keys: &str) {
-    let parsed = parse_keys(keys).ok();
+    let parsed = Job::parse(keys).ok();
     match config.app_mut(app) {
         Some(app) => app.set(button, if keys.is_empty() { None } else { Some(parsed) }),
         None if app.is_empty() => config.set(button, parsed),
@@ -421,9 +426,59 @@ fn connect_buttons(window: &MainWindow) {
                     shown.set_recording(-1);
                 }
                 if let Recorded::Keys(keys) = result {
-                    shown.invoke_set_button(index, keys_text(&keys).into());
+                    shown.invoke_set_button(index, Job::Keys(keys).text().into());
                 }
             });
+        }
+    });
+}
+
+/// Records a macro until it is saved or cancelled in the window. Keys count only while the
+/// window is in front, so what is typed elsewhere is never recorded.
+fn connect_macros(window: &MainWindow) {
+    let (timer, recorder) = (Rc::new(slint::Timer::default()), Rc::new(RefCell::new(MacroRecorder::default())));
+    let show = |window: &MainWindow, recorder: &MacroRecorder| {
+        window.set_macro_steps(steps_label(&recorder.steps).into());
+        window.set_macro_count(recorder.steps.len() as i32);
+    };
+    window.on_record_macro({
+        let (window, timer, recorder) = (window.as_weak(), timer.clone(), recorder.clone());
+        move || {
+            let Some(shown) = window.upgrade() else { return };
+            recorder.replace(MacroRecorder::default());
+            show(&shown, &recorder.borrow());
+            let (window, recorder, stop) = (window.clone(), recorder.clone(), timer.clone());
+            timer.start(slint::TimerMode::Repeated, Duration::from_millis(10), move || {
+                let Some(shown) = window.upgrade().filter(|w| w.get_macro_button() >= 0) else {
+                    return stop.stop();
+                };
+                let mut recorder = recorder.borrow_mut();
+                if !system::settings_in_front() {
+                    recorder.pause();
+                } else if recorder.step(&keys_down()) {
+                    show(&shown, &recorder);
+                }
+            });
+        }
+    });
+    window.on_remove_step({
+        let (window, recorder) = (window.as_weak(), recorder.clone());
+        move || {
+            recorder.borrow_mut().steps.pop();
+            if let Some(window) = window.upgrade() {
+                show(&window, &recorder.borrow());
+            }
+        }
+    });
+    window.on_save_macro({
+        let window = window.as_weak();
+        move || {
+            let Some(window) = window.upgrade() else { return };
+            let index = window.get_macro_button();
+            window.set_macro_button(-1);
+            if let Some(job) = Job::from_steps(std::mem::take(&mut recorder.borrow_mut().steps)) {
+                window.invoke_set_button(index, job.text().into());
+            }
         }
     });
 }

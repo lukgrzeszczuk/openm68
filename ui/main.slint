@@ -84,6 +84,13 @@ component ButtonCard inherits Card {
     in property <ButtonRow> button;
     in property <bool> open;
     in property <bool> recording;
+    // While a macro is recorded: its steps so far.
+    in property <bool> recording-macro;
+    in property <string> steps;
+    in property <int> step-count;
+    callback record-macro();
+    callback remove-step();
+    callback save-macro();
     callback toggle();
     callback choose(string);
     callback record();
@@ -133,10 +140,68 @@ component ButtonCard inherits Card {
             HorizontalLayout {
                 alignment: start;
                 spacing: 12px;
-                if !recording: Btn {
+                if !recording && !recording-macro: Btn {
+                    text: "Record macro...";
+                    label: "Record a macro for " + title;
+                    activated => { root.record-macro(); }
+                }
+                if !recording && !recording-macro: Btn {
                     text: "Other keys...";
                     label: "Record other keys for " + title;
                     activated => { root.record(); }
+                }
+                if recording-macro: VerticalLayout {
+                    spacing: 8px;
+                    // Holds the focus, also after a click elsewhere, so the keys do nothing else here.
+                    typing := FocusScope {
+                        init => { self.focus(); }
+                        changed has-focus => {
+                            if (!self.has-focus) {
+                                self.focus();
+                            }
+                        }
+                        key-pressed(event) => { accept }
+                        key-released(event) => { accept }
+                        VerticalLayout {
+                            spacing: 4px;
+                            Label {
+                                text: "Type the keys of the macro, then click Save.";
+                                font-weight: 600;
+                                color: Theme.accent;
+                                accessible-role: text;
+                                accessible-live-region: assertive;
+                            }
+                            Label {
+                                text: step-count == 0 ? "No keys yet" : step-count + (step-count == 1 ? " step: " : " steps: ") + steps;
+                                wrap: word-wrap;
+                                accessible-role: text;
+                                accessible-live-region: polite;
+                            }
+                            Note { text: "Do not record passwords: macros are saved as readable text on this PC."; }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        Btn {
+                            text: "Save";
+                            label: "Save the macro";
+                            primary: true;
+                            enabled: step-count > 0;
+                            activated => { root.save-macro(); }
+                        }
+                        Btn {
+                            text: "Remove last";
+                            label: "Remove the last step";
+                            enabled: step-count > 0;
+                            activated => { root.remove-step(); }
+                        }
+                        Btn {
+                            text: "Cancel";
+                            label: "Cancel recording";
+                            activated => { root.stop-recording(); }
+                        }
+                    }
                 }
                 // Holds the focus while recording, so the keys do nothing else here.
                 if recording: FocusScope {
@@ -202,6 +267,10 @@ export component MainWindow inherits Window {
     in-out property <bool> adding;
     // The button whose new keys are being recorded, or -1.
     in-out property <int> recording: -1;
+    // The same for a macro, and its steps so far.
+    in-out property <int> macro-button: -1;
+    in property <string> macro-steps;
+    in property <int> macro-count;
     in property <int> revision;
     in property <int> invalid-stage: -1;
     in property <int> invalid-axis;
@@ -241,6 +310,9 @@ export component MainWindow inherits Window {
     callback toggle-remap();
     callback set-button(int, string);
     callback record(int);
+    callback record-macro();
+    callback remove-step();
+    callback save-macro();
     callback open-app(string);
     callback toggle-app();
     callback remove-app();
@@ -260,12 +332,15 @@ export component MainWindow inherits Window {
     callback open-release();
 
     in-out property <int> page;
+    // Leaving the page ends a recording, so that nothing typed elsewhere gets into it.
+    changed page => { reset-buttons(); }
     property <int> open-button: -1;
     property <bool> help-open;
     property <bool> confirm-restore;
 
     function reset-buttons() {
         root.recording = -1;
+        root.macro-button = -1;
         open-button = -1;
     }
     public function show-app(exe: string) {
@@ -649,12 +724,23 @@ export component MainWindow inherits Window {
                             button: button;
                             open: open-button == i;
                             recording: root.recording == i;
+                            recording-macro: root.macro-button == i;
+                            steps: root.macro-steps;
+                            step-count: root.macro-count;
+                            record-macro => {
+                                root.macro-button = i;
+                                root.record-macro();
+                            }
+                            remove-step => { root.remove-step(); }
+                            save-macro => { root.save-macro(); }
                             toggle => {
                                 root.recording = -1;
+                                root.macro-button = -1;
                                 open-button = open-button == i ? -1 : i;
                             }
                             choose(keys) => {
                                 root.recording = -1;
+                                root.macro-button = -1;
                                 root.set-button(i, keys);
                             }
                             record => {
@@ -664,6 +750,9 @@ export component MainWindow inherits Window {
                             stop-recording => {
                                 if (root.recording == i) {
                                     root.recording = -1;
+                                }
+                                if (root.macro-button == i) {
+                                    root.macro-button = -1;
                                 }
                             }
                         }

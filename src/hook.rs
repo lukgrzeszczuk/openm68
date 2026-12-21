@@ -3,10 +3,12 @@
 //! remapped buttons, neither of them runs. See `docs/remapping.md`.
 
 use crate::apps;
-use crate::remap::{is_extended, key_codes, Action, Button, Config, Remapper, Rule};
+use crate::remap::{is_extended, key_codes, Action, Button, Config, Keys, Remapper, Rule};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use std::{mem, ptr, thread};
@@ -34,6 +36,8 @@ const LOSE_HOOK: u32 = WM_APP + 1;
 const LOST: usize = 1;
 const LOOK: usize = 2;
 const LOOK_MS: u32 = 250;
+/// Between the steps of a macro, so that programs can keep up.
+const STEP_PAUSE: Duration = Duration::from_millis(30);
 
 /// True for the M68 Pro, over the receiver or the cable.
 pub fn is_m68(device: &str) -> bool {
@@ -53,10 +57,10 @@ impl Hook {
         let (ready, started) = channel();
         let thread = thread::spawn(move || {
             // Keys are sent from another thread, so the hook can return at once.
-            let (keys, jobs) = channel::<(Vec<u16>, bool)>();
+            let (keys, jobs) = channel::<Strokes>();
             let sender = thread::spawn(move || {
-                for (keys, down) in jobs {
-                    send_keys(&keys, down);
+                for strokes in jobs {
+                    strokes.send();
                 }
             });
             unsafe {
@@ -101,6 +105,60 @@ impl Drop for Hook {
     }
 }
 
+/// Keys to press and release in one go, so that nothing can come in between.
+#[derive(Default)]
+struct Strokes {
+    down: Keys,
+    up: Keys,
+}
+
+impl Strokes {
+    fn tap(keys: &[u16]) -> Strokes {
+        Strokes { down: keys.into(), up: keys.iter().rev().copied().collect() }
+    }
+
+    fn send(&self) {
+        let inputs: Vec<INPUT> =
+            self.down.iter().map(|&k| input(k, 0)).chain(self.up.iter().map(|&k| input(k, KEYEVENTF_KEYUP))).collect();
+        if !inputs.is_empty() {
+            unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), mem::size_of::<INPUT>() as i32) };
+        }
+    }
+}
+
+/// Plays one macro at a time on its own thread, so that other buttons keep working.
+#[derive(Default)]
+struct Player {
+    playing: Option<(JoinHandle<()>, Arc<AtomicBool>)>,
+}
+
+impl Player {
+    /// Plays the steps, or stops the macro that is still playing.
+    fn toggle(&mut self, steps: Vec<Keys>) {
+        if self.playing.as_ref().is_some_and(|p| !p.0.is_finished()) {
+            return self.stop();
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let thread = thread::spawn(move || {
+            for step in steps {
+                if stopped.load(Ordering::Relaxed) {
+                    return;
+                }
+                Strokes::tap(&step).send();
+                thread::sleep(STEP_PAUSE);
+            }
+        });
+        self.playing = Some((thread, stop));
+    }
+
+    fn stop(&self) {
+        if let Some((_, stop)) = &self.playing {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
 struct RawButton {
     button: Button,
     down: bool,
@@ -115,7 +173,8 @@ struct State {
     /// True while the app in front has no rules, so that nothing watches the mouse.
     paused: bool,
     remapper: Remapper,
-    keys: Sender<(Vec<u16>, bool)>,
+    keys: Sender<Strokes>,
+    player: Player,
     /// Whether each device's buttons are remapped.
     devices: HashMap<usize, bool>,
     /// Raw Input button events that the hook has not seen yet.
@@ -144,7 +203,7 @@ fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> Option<T> {
     STATE.with_borrow_mut(|s| s.as_mut().map(f))
 }
 
-unsafe fn set_up(config: Config, ours: fn(&str) -> bool, keys: Sender<(Vec<u16>, bool)>) -> Result<(), String> {
+unsafe fn set_up(config: Config, ours: fn(&str) -> bool, keys: Sender<Strokes>) -> Result<(), String> {
     let instance = GetModuleHandleW(ptr::null());
     let name: Vec<u16> = "OpenM68Buttons\0".encode_utf16().collect();
     let class = WNDCLASSW {
@@ -167,6 +226,7 @@ unsafe fn set_up(config: Config, ours: fn(&str) -> bool, keys: Sender<(Vec<u16>,
         paused: true,
         remapper: Remapper::default(),
         keys,
+        player: Player::default(),
         devices: HashMap::new(),
         waiting: VecDeque::new(),
         late: Vec::new(),
@@ -207,13 +267,17 @@ unsafe fn look_at_front() {
         // An app that is not known yet is looked at again next time.
         s.front = (if exe.is_some() { window } else { 0 }, s.config.rules_for(exe.as_deref()));
         let pause = s.front.1.is_empty();
+        // A macro may open another app itself, but must never go on in one without remapping.
+        if exe.as_deref().and_then(|e| s.config.app(e)).is_some_and(|a| !a.enabled) {
+            s.player.stop();
+        }
         if mem::replace(&mut s.paused, pause) == pause {
             return None;
         }
         s.waiting.clear();
         s.late.clear();
-        let keys = if pause { s.remapper.release_all() } else { Vec::new() };
-        let _ = s.keys.send((keys, false));
+        let up = if pause { s.remapper.release_all() } else { Vec::new() };
+        let _ = s.keys.send(Strokes { up, ..Strokes::default() });
         let hook = if pause { mem::take(&mut s.hook) } else { 0 };
         Some((pause, s.window, hook))
     });
@@ -236,7 +300,11 @@ unsafe fn clean_up() {
     let Some(mut state) = STATE.take() else { return };
     UnhookWindowsHookEx(state.hook as HHOOK);
     raw_input(0);
-    let _ = state.keys.send((state.remapper.release_all(), false));
+    let _ = state.keys.send(Strokes { up: state.remapper.release_all(), ..Strokes::default() });
+    state.player.stop();
+    if let Some((thread, _)) = state.player.playing.take() {
+        let _ = thread.join();
+    }
     DestroyWindow(state.window as HWND);
 }
 
@@ -356,15 +424,17 @@ unsafe fn on_button(button: Button, down: bool) -> bool {
             }
         };
         let rules = if ours { s.front.1.as_slice() } else { &[] };
-        match s.remapper.handle(button, down, rules) {
-            Action::Pass => false,
-            Action::Tap(keys) => {
-                let up = keys.iter().rev().copied().collect();
-                s.keys.send((keys, true)).is_ok() && s.keys.send((up, false)).is_ok()
+        let strokes = match s.remapper.handle(button, down, rules) {
+            Action::Pass => return false,
+            Action::Play(steps) => {
+                s.player.toggle(steps);
+                return true;
             }
-            Action::Press(keys) => s.keys.send((keys, true)).is_ok(),
-            Action::Release(keys) => s.keys.send((keys, false)).is_ok(),
-        }
+            Action::Tap(keys) => Strokes::tap(&keys),
+            Action::Press(down) => Strokes { down, ..Strokes::default() },
+            Action::Release(up) => Strokes { up, ..Strokes::default() },
+        };
+        s.keys.send(strokes).is_ok()
     })
     .unwrap_or(false)
 }
@@ -384,23 +454,13 @@ fn device_name(device: HANDLE) -> String {
     }
 }
 
-fn send_keys(keys: &[u16], down: bool) {
-    if keys.is_empty() {
-        return;
+fn input(key: u16, mut flags: u32) -> INPUT {
+    if is_extended(key) {
+        flags |= KEYEVENTF_EXTENDEDKEY;
     }
-    let inputs: Vec<INPUT> = keys
-        .iter()
-        .map(|&key| {
-            let mut flags = if down { 0 } else { KEYEVENTF_KEYUP };
-            if is_extended(key) {
-                flags |= KEYEVENTF_EXTENDEDKEY;
-            }
-            let scan = unsafe { MapVirtualKeyW(key as u32, MAPVK_VK_TO_VSC) } as u16;
-            let ki = KEYBDINPUT { wVk: key, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 };
-            INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } }
-        })
-        .collect();
-    unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), mem::size_of::<INPUT>() as i32) };
+    let scan = unsafe { MapVirtualKeyW(key as u32, MAPVK_VK_TO_VSC) } as u16;
+    let ki = KEYBDINPUT { wVk: key, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 };
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } }
 }
 
 /// The known keys that are down now, for recording a shortcut. Right-hand modifiers count as
