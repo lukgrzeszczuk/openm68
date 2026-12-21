@@ -10,9 +10,11 @@ fn main() {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args[..] {
         ["new-key", key] => new_key(key),
-        ["sign", key, version, zip, out] => sign(key, version, zip, out),
-        ["verify", file, zip] => verify(file, zip),
-        _ => Err("Usage:\n  m68sign new-key KEY\n  m68sign sign KEY VERSION ZIP OUT\n  m68sign verify FILE ZIP".into()),
+        ["sign", key, version, zip, out] => sign(key, version, zip, out, PUBLIC_KEY),
+        // For replacing a leaked key: signs with the key that installed copies still expect.
+        ["sign", key, version, zip, out, public] => sign(key, version, zip, out, public),
+        ["verify", file, zip] => verify(file, zip, PUBLIC_KEY),
+        _ => Err("Usage:\n  m68sign new-key KEY\n  m68sign sign KEY VERSION ZIP OUT [PUBLIC_KEY]\n  m68sign verify FILE ZIP".into()),
     };
     if let Err(message) = result {
         eprintln!("{message}");
@@ -40,19 +42,19 @@ fn new_key(path: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn sign(key: &str, version: &str, zip: &str, out: &str) -> Result<(), String> {
+fn sign(key: &str, version: &str, zip: &str, out: &str, public: &str) -> Result<(), String> {
     let seed = text(key)?;
-    if public_key(&seed)? != PUBLIC_KEY {
-        return Err("This is not the key that the app expects (PUBLIC_KEY in src/update.rs).".into());
+    if public_key(&seed)? != public {
+        return Err(format!("This is not the private key for {public}."));
     }
     let version = Version::parse(version).ok_or("The version must look like 1.2.3.")?;
     let signed = Release::describe(version, &read(zip)?).sign(&seed)?;
     fs::write(out, signed).map_err(|e| format!("Could not write {out}: {e}"))?;
-    verify(out, zip)
+    verify(out, zip, public)
 }
 
-fn verify(file: &str, zip: &str) -> Result<(), String> {
-    let release = Release::open(&text(file)?, PUBLIC_KEY)?;
+fn verify(file: &str, zip: &str, public: &str) -> Result<(), String> {
+    let release = Release::open(&text(file)?, public)?;
     if !release.matches(&read(zip)?) {
         return Err(format!("{zip} is not the file that was signed."));
     }

@@ -3,8 +3,8 @@
 //! The tray looks for updates once a day if the user agreed to that, and only tells them.
 //! Installing happens in the settings window, after a click on Update.
 
-use crate::system::{self, wide};
-use m68::update::{self, Release, Version, FILE_NAME, MAX_ZIP, PUBLIC_KEY};
+use crate::system::{self, wide, Claim};
+use m68::update::{self, Release, Swap, SwapError, Version, FILE_NAME, MAX_ZIP, PUBLIC_KEY};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -25,6 +25,10 @@ const DAY: u64 = 24 * 60 * 60;
 
 /// Held while files are being replaced, so the window does not close halfway.
 static REPLACING: Mutex<()> = Mutex::new(());
+
+/// Files that a failed update could not put back yet. The claim stops the tray from deleting
+/// them, and the next try starts by putting them back.
+static UNFINISHED: Mutex<Option<(Swap, Claim)>> = Mutex::new(None);
 
 pub fn wait_until_replaced() -> MutexGuard<'static, ()> {
     REPLACING.lock().unwrap_or_else(|e| e.into_inner())
@@ -72,9 +76,14 @@ pub fn check() -> Result<Option<Release>, String> {
         Some(server) => format!("{server}/{FILE_NAME}"),
         None => format!("{RELEASES}/latest/download/{FILE_NAME}"),
     };
-    let text = String::from_utf8(download(&url, 4096, |_| ())?).unwrap_or_default();
+    let answer = download(&url, 4096, |_| ());
+    // An unusable answer also counts as the check of the day. Only without a connection does
+    // the tray try again sooner.
+    if !matches!(&answer, Err(Failure { answered: false, .. })) {
+        system::save("update-checked.txt", &system::unix_time().to_string());
+    }
+    let text = String::from_utf8(answer?).unwrap_or_default();
     let release = Release::open(&text, PUBLIC_KEY)?;
-    system::save("update-checked.txt", &system::unix_time().to_string());
     let newer = release.version > Version::current();
     system::save("update-found.txt", &if newer { release.version.to_string() } else { String::new() });
     Ok(newer.then_some(release))
@@ -82,9 +91,16 @@ pub fn check() -> Result<Option<Release>, String> {
 
 /// Downloads and installs the latest release and starts it. The new app waits for this
 /// process to exit, so the caller must close the window after `Ok(true)`. `Ok(false)` means
-/// there was nothing newer. After an error the installed files are as they were.
+/// there was nothing newer. After an error the installed files are as they were, unless the
+/// message says otherwise.
 pub fn install(progress: impl Fn(String)) -> Result<bool, String> {
-    let _claim = system::claim(CLAIM).ok_or("Another update is still finishing. Try again in a moment.")?;
+    let mut unfinished = UNFINISHED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((swap, _)) = unfinished.as_mut() {
+        let _replacing = wait_until_replaced();
+        swap.undo()?;
+        *unfinished = None;
+    }
+    let claim = system::claim(CLAIM).ok_or("Another update is still finishing. Try again in a moment.")?;
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
     let folder = program.parent().ok_or("The app's folder was not found.")?;
     let name = program.file_name().and_then(|n| n.to_str()).ok_or("The app's name was not found.")?;
@@ -93,26 +109,26 @@ pub fn install(progress: impl Fn(String)) -> Result<bool, String> {
     let Some(release) = check()? else { return Ok(false) };
     // Made before downloading, to find out early whether the folder can be changed.
     let work = folder.join(WORK_FOLDER);
-    remove(&work)?;
+    remove(&work, folder, name)?;
     fs::create_dir(&work).map_err(|_| "OpenM68 is not allowed to change files in its folder.")?;
-    let result = prepare(&release, &work, &progress).and_then(|new| {
+    let result = prepare(&release, &work, &progress).map_err(SwapError::from).and_then(|new| {
         let _replacing = wait_until_replaced();
         progress("Installing...".into());
-        let swap = update::swap(&new, folder, &work.join("old"), name)?;
-        if let Err(error) = start(&program) {
-            swap.undo()?;
-            return Err(format!("The new version did not start, so the old one was put back. {error}"));
-        }
-        Ok(())
+        let mut swap = update::swap(&new, folder, &work.join("old"), name)?;
+        let Err(error) = start(&program) else { return Ok(()) };
+        let message = match swap.undo() {
+            Ok(()) => format!("The new version did not start, so the old one was put back. {error}"),
+            Err(more) => format!("The new version did not start. {error} {more}"),
+        };
+        Err(SwapError { message, left: swap })
     });
-    if result.is_err() {
-        // Kept if it still holds files that could not be put back.
-        let old = work.join("old");
-        if fs::read_dir(&old).map_or(true, |mut files| files.next().is_none()) {
-            let _ = remove(&work);
-        }
+    let Err(error) = result else { return Ok(true) };
+    if error.left.is_empty() {
+        let _ = remove(&work, folder, name);
+    } else {
+        *unfinished = Some((error.left, claim));
     }
-    result.map(|_| true)
+    Err(error.message)
 }
 
 /// Downloads, checks and unpacks a release. Returns the folder with its files.
@@ -158,24 +174,52 @@ fn start(program: &Path) -> Result<(), String> {
 
 /// Removes what the last update left behind: a program cannot delete its own old file.
 pub fn clean_up() {
-    let Some(work) = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join(WORK_FOLDER))) else { return };
+    let Ok(program) = std::env::current_exe() else { return };
+    let (Some(folder), Some(name)) = (program.parent(), program.file_name().and_then(|n| n.to_str())) else { return };
+    let work = folder.join(WORK_FOLDER);
     for _ in 0..10 {
         if !work.exists() {
             return;
         }
         if let Some(_claim) = system::claim(CLAIM) {
-            let _ = remove(&work);
+            let _ = remove(&work, folder, name);
         }
         thread::sleep(Duration::from_secs(1));
     }
 }
 
-fn remove(folder: &Path) -> Result<(), String> {
-    match fs::remove_dir_all(folder) {
+/// Deletes the work folder, after putting back files that an interrupted update left in it.
+fn remove(work: &Path, folder: &Path, name: &str) -> Result<(), String> {
+    let result = update::put_back_missing(&work.join("old"), folder, name).and_then(|_| fs::remove_dir_all(work));
+    match result {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             Err(format!("Files of an earlier update could not be removed: {e}"))
         }
         _ => Ok(()),
+    }
+}
+
+/// Why a download failed, and whether the server answered at all.
+struct Failure {
+    message: String,
+    answered: bool,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Failure { message, answered: false }
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        message.to_string().into()
+    }
+}
+
+impl From<Failure> for String {
+    fn from(failure: Failure) -> Self {
+        failure.message
     }
 }
 
@@ -201,7 +245,7 @@ fn network_error() -> String {
 
 /// Fetches a file with Windows' own HTTP client, which checks certificates, follows
 /// redirects (never from https to http) and uses the proxy set in Windows.
-fn download(url: &str, limit: u64, progress: impl Fn(u64)) -> Result<Vec<u8>, String> {
+fn download(url: &str, limit: u64, progress: impl Fn(u64)) -> Result<Vec<u8>, Failure> {
     let (scheme, rest) = url.split_once("://").ok_or("Bad address.")?;
     let (host, path) = rest.split_once('/').ok_or("Bad address.")?;
     let secure = scheme == "https";
@@ -209,7 +253,7 @@ fn download(url: &str, limit: u64, progress: impl Fn(u64)) -> Result<Vec<u8>, St
         Some((host, port)) => (host, port.parse().map_err(|_| "Bad address.")?),
         None => (host, if secure { 443 } else { 80 }),
     };
-    let ok = |result: i32| if result == 0 { Err(network_error()) } else { Ok(()) };
+    let ok = |result: i32| if result == 0 { Err(Failure::from(network_error())) } else { Ok(()) };
     unsafe {
         let session = Handle::new(WinHttpOpen(
             wide("OpenM68").as_ptr(),
@@ -243,7 +287,8 @@ fn download(url: &str, limit: u64, progress: impl Fn(u64)) -> Result<Vec<u8>, St
             ptr::null_mut(),
         ))?;
         if status != 200 {
-            return Err(format!("GitHub did not provide the update information. (Status {status})"));
+            let message = format!("GitHub did not provide the update information. (Status {status})");
+            return Err(Failure { message, answered: true });
         }
 
         let mut data = Vec::new();
@@ -256,7 +301,8 @@ fn download(url: &str, limit: u64, progress: impl Fn(u64)) -> Result<Vec<u8>, St
             }
             data.extend_from_slice(&buffer[..read as usize]);
             if data.len() as u64 > limit {
-                return Err("The download is larger than expected, so it was stopped.".into());
+                let message = "The download is larger than expected, so it was stopped.".into();
+                return Err(Failure { message, answered: true });
             }
             progress(data.len() as u64);
         }

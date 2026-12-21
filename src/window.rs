@@ -226,7 +226,15 @@ fn connect(window: &MainWindow, send: &Sender<Command>, draft: &Rc<RefCell<Optio
 
 /// Shows a version found by the tray, and turns to it if the user asked for that there.
 fn show_updates(window: &MainWindow, show_update: &ShowUpdate) {
-    window.set_update_version(updater::found().map(|v| v.to_string()).unwrap_or_default().into());
+    let found = updater::found().map(|v| v.to_string()).unwrap_or_default();
+    if window.get_update_version() != found.as_str() {
+        window.set_update_version(found.into());
+        // The result of an earlier check no longer applies.
+        if window.get_update_state() != UpdateState::Busy {
+            window.set_update_state(UpdateState::Idle);
+            window.set_update_text("".into());
+        }
+    }
     if show_update.asked() {
         window.set_page(1);
     }

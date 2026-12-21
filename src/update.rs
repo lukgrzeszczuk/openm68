@@ -125,17 +125,44 @@ fn unhex<const N: usize>(text: &str) -> Option<[u8; N]> {
     Some(out)
 }
 
-/// Files that were replaced, so that they can be put back.
+/// What the user's openm68.exe is called in a release.
+const APP: &str = "openm68.exe";
+const LICENCE: &str = include_str!("../LICENSE");
+
+/// One replaced file.
 #[derive(Debug)]
-pub struct Swap {
-    /// Where each file belongs, where the new one came from and where the old one went.
-    done: Vec<(PathBuf, PathBuf, Option<PathBuf>)>,
+struct Moved {
+    /// Where the file belongs, where the new one came from and where the old one was put.
+    place: PathBuf,
+    source: PathBuf,
+    kept: Option<PathBuf>,
 }
 
-/// Moves every file in `new` into `target`, keeping replaced files in `old`. All three must be
+/// Files that were replaced, so that they can be put back.
+#[derive(Debug, Default)]
+pub struct Swap {
+    done: Vec<Moved>,
+}
+
+/// Why files were not replaced.
+#[derive(Debug)]
+pub struct SwapError {
+    pub message: String,
+    /// Holds the files that could not be put back. Empty if everything is as it was.
+    pub left: Swap,
+}
+
+impl From<String> for SwapError {
+    fn from(message: String) -> Self {
+        SwapError { message, left: Swap::default() }
+    }
+}
+
+/// Moves the files in `new` into `target`, keeping replaced files in `old`. All three must be
 /// on one drive. Windows allows moving a program that is running, though not deleting it.
-/// `program` is what the user's openm68.exe is called. After an error everything is back.
-pub fn swap(new: &Path, target: &Path, old: &Path, program: &str) -> Result<Swap, String> {
+/// `program` is what the user's openm68.exe is called. A file of the user's that only has the
+/// same name as one in the release is left alone. After an error the files are put back.
+pub fn swap(new: &Path, target: &Path, old: &Path, program: &str) -> Result<Swap, SwapError> {
     let mut files = Vec::new();
     for entry in fs::read_dir(new).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -144,56 +171,93 @@ pub fn swap(new: &Path, target: &Path, old: &Path, program: &str) -> Result<Swap
         }
     }
     // The app itself goes last, so that it is missing for as short a time as possible.
-    files.sort_by_key(|name| (name == "openm68.exe", name.clone()));
-    if files.last().is_none_or(|name| name != "openm68.exe") {
-        return Err("The update does not contain the app.".into());
+    files.sort_by_key(|name| (name == APP, name.clone()));
+    if files.last().is_none_or(|name| name != APP) {
+        return Err("The update does not contain the app.".to_string().into());
     }
     fs::create_dir_all(old).map_err(|e| e.to_string())?;
-    let mut swap = Swap { done: Vec::new() };
+    let mut swap = Swap::default();
     for name in files {
         let source = new.join(&name);
-        let place = if name == "openm68.exe" { target.join(program) } else { target.join(&name) };
+        let place = if name == APP { target.join(program) } else { target.join(&name) };
         let result = (|| {
-            let kept = place.exists().then(|| old.join(&name));
-            if let Some(kept) = &kept {
-                rename(&place, kept)?;
-            }
-            if let Err(error) = rename(&source, &place) {
-                if let Some(kept) = &kept {
-                    let _ = rename(kept, &place);
+            let mut kept = None;
+            if place.exists() {
+                if name != APP && !is_ours(&place)? {
+                    return Ok(());
                 }
-                return Err(error);
+                let to = old.join(&name);
+                rename(&place, &to)?;
+                kept = Some(to);
             }
-            Ok(kept)
+            // Noted before the new file is moved in, so that undo also covers a failure there.
+            swap.done.push(Moved { place: place.clone(), source: source.clone(), kept });
+            rename(&source, &place)
         })();
-        match result {
-            Ok(kept) => swap.done.push((place, source, kept)),
-            Err(error) => {
-                swap.undo()?;
-                return Err(format!("{} could not be replaced: {error}", name.to_string_lossy()));
+        if let Err(error) = result {
+            let mut message = format!("{} could not be replaced: {error}", name.to_string_lossy());
+            if let Err(more) = swap.undo() {
+                message = format!("{message}. {more}");
             }
+            return Err(SwapError { message, left: swap });
         }
     }
     Ok(swap)
 }
 
+/// True for a file that came with OpenM68. All of them contain its name, except the licence.
+fn is_ours(file: &Path) -> io::Result<bool> {
+    if !file.is_file() {
+        return Ok(false);
+    }
+    let bytes = fs::read(file)?;
+    let wide: Vec<u8> = "OpenM68".bytes().flat_map(|b| [b, 0]).collect();
+    let contains = |part: &[u8]| bytes.windows(part.len()).any(|w| w == part);
+    let is_licence = || String::from_utf8_lossy(&bytes).replace('\r', "") == LICENCE.replace('\r', "");
+    Ok(contains(b"OpenM68") || contains(&wide) || is_licence())
+}
+
 impl Swap {
-    pub fn undo(self) -> Result<(), String> {
-        let mut failed = Vec::new();
-        for (place, source, kept) in self.done.into_iter().rev() {
-            let result = rename(&place, &source).and_then(|_| match &kept {
-                Some(kept) => rename(kept, &place),
-                None => Ok(()),
-            });
-            if result.is_err() {
-                failed.push(place.display().to_string());
-            }
-        }
-        if failed.is_empty() {
+    pub fn is_empty(&self) -> bool {
+        self.done.is_empty()
+    }
+
+    /// Puts the old files back. Files for which that fails are kept in the list, to try again.
+    pub fn undo(&mut self) -> Result<(), String> {
+        self.done.reverse();
+        self.done.retain(|file| {
+            // The new file may be missing, for example because a virus scanner removed it.
+            let cleared = !file.place.exists()
+                || rename(&file.place, &file.source).is_ok()
+                || !file.place.exists();
+            let restored = cleared && file.kept.as_ref().is_none_or(|kept| rename(kept, &file.place).is_ok());
+            !restored
+        });
+        self.done.reverse();
+        if self.done.is_empty() {
             return Ok(());
         }
-        Err(format!("These files could not be put back, so download OpenM68 again: {}", failed.join(", ")))
+        let names: Vec<String> = self.done.iter().map(|f| f.place.display().to_string()).collect();
+        Err(format!("These files could not be put back; try again, or download OpenM68 again: {}", names.join(", ")))
     }
+}
+
+/// Puts back files left in `old` by an update that was cut short, if nothing has taken their
+/// place since. Call this before deleting `old`, and only delete it if this succeeds.
+pub fn put_back_missing(old: &Path, target: &Path, program: &str) -> io::Result<()> {
+    let entries = match fs::read_dir(old) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let place = if name == APP { target.join(program) } else { target.join(&name) };
+        if !place.exists() {
+            rename(&entry.path(), &place)?;
+        }
+    }
+    Ok(())
 }
 
 /// Virus scanners often hold new files for a moment, so a failure is retried.
@@ -274,17 +338,23 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         for (file, text) in [
             ("app/my.exe", "old"),
-            ("app/LICENSE", "old"),
+            ("app/LICENSE", LICENCE),
+            ("app/m68ctl.exe", "old OpenM68"),
             ("app/notes.txt", "mine"),
             ("new/openm68.exe", "new"),
             ("new/LICENSE", "new"),
             ("new/extra.exe", "new"),
+            ("new/m68ctl.exe", "new"),
         ] {
             let path = root.join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
         }
         root
+    }
+
+    fn put(root: &Path, file: &str, text: &str) {
+        fs::write(root.join(file), text).unwrap();
     }
 
     fn contents(root: &Path) -> Vec<(String, String)> {
@@ -301,11 +371,17 @@ mod tests {
     fn swap_replaces_files_and_undo_puts_them_back() {
         let root = folders("swap");
         let before = contents(&root);
-        let swap = swap(&root.join("new"), &root.join("app"), &root.join("old"), "my.exe").unwrap();
+        let mut swap = swap(&root.join("new"), &root.join("app"), &root.join("old"), "my.exe").unwrap();
         let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
         assert_eq!(
             contents(&root),
-            [pair("LICENSE", "new"), pair("extra.exe", "new"), pair("my.exe", "new"), pair("notes.txt", "mine")]
+            [
+                pair("LICENSE", "new"),
+                pair("extra.exe", "new"),
+                pair("m68ctl.exe", "new"),
+                pair("my.exe", "new"),
+                pair("notes.txt", "mine")
+            ]
         );
         swap.undo().unwrap();
         assert_eq!(contents(&root), before);
@@ -318,12 +394,77 @@ mod tests {
         let before = contents(&root);
         // The old app cannot be moved away, because a folder is in the way.
         fs::create_dir_all(root.join("old/openm68.exe/x")).unwrap();
-        assert!(swap(&root.join("new"), &root.join("app"), &root.join("old"), "my.exe").is_err());
+        let error = swap(&root.join("new"), &root.join("app"), &root.join("old"), "my.exe").unwrap_err();
+        assert!(error.left.is_empty());
         assert_eq!(contents(&root), before);
         // A package without the app is refused before anything is moved.
         fs::remove_file(root.join("new/openm68.exe")).unwrap();
         assert!(swap(&root.join("new"), &root.join("app"), &root.join("old"), "my.exe").is_err());
         assert_eq!(contents(&root), before);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn undo_restores_the_old_file_if_the_new_one_vanished() {
+        let root = folders("vanished");
+        let before = contents(&root);
+        let mut swap = swap(&root.join("new"), &root.join("app"), &root.join("old"), "my.exe").unwrap();
+        fs::remove_file(root.join("app/my.exe")).unwrap();
+        swap.undo().unwrap();
+        assert_eq!(contents(&root), before);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn failed_undo_is_reported_and_can_be_repeated() {
+        let root = folders("repeat");
+        let before = contents(&root);
+        let mut swap = swap(&root.join("new"), &root.join("app"), &root.join("old"), "my.exe").unwrap();
+        // The old app cannot be found for a moment.
+        fs::rename(root.join("old/openm68.exe"), root.join("hidden")).unwrap();
+        assert!(swap.undo().unwrap_err().contains("my.exe"));
+        assert!(!swap.is_empty());
+        fs::rename(root.join("hidden"), root.join("old/openm68.exe")).unwrap();
+        swap.undo().unwrap();
+        assert!(swap.is_empty());
+        assert_eq!(contents(&root), before);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn files_of_the_user_with_the_same_name_are_left_alone() {
+        let root = folders("foreign");
+        put(&root, "app/LICENSE", "of another program");
+        put(&root, "app/m68ctl.exe", "of another program");
+        let mut swap = swap(&root.join("new"), &root.join("app"), &root.join("old"), "my.exe").unwrap();
+        let read = |file: &str| fs::read_to_string(root.join(file)).unwrap();
+        assert_eq!(read("app/LICENSE"), "of another program");
+        assert_eq!(read("app/m68ctl.exe"), "of another program");
+        assert_eq!(read("app/my.exe"), "new");
+        swap.undo().unwrap();
+        assert_eq!(read("app/LICENSE"), "of another program");
+        assert_eq!(read("app/my.exe"), "old");
+        // Programs have their name as UTF-16, and the licence may have Windows line ends.
+        let wide: Vec<u8> = "xOpenM68".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        fs::write(root.join("wide"), wide).unwrap();
+        put(&root, "crlf", &LICENCE.replace('\n', "\r\n"));
+        assert!(is_ours(&root.join("wide")).unwrap());
+        assert!(is_ours(&root.join("crlf")).unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn missing_files_are_put_back_before_cleaning_up() {
+        let root = folders("missing");
+        let before = contents(&root);
+        let _ = swap(&root.join("new"), &root.join("app"), &root.join("old"), "my.exe").unwrap();
+        fs::remove_file(root.join("app/my.exe")).unwrap();
+        put_back_missing(&root.join("old"), &root.join("app"), "my.exe").unwrap();
+        let read = |file: &str| fs::read_to_string(root.join(file)).unwrap();
+        assert_eq!(read("app/my.exe"), "old");
+        assert_eq!(read("app/LICENSE"), "new"); // present, so not touched
+        put_back_missing(&root.join("none"), &root.join("app"), "my.exe").unwrap();
+        assert_ne!(contents(&root), before);
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -32,6 +32,9 @@ pub fn wide(text: &str) -> Vec<u16> {
 /// A name that only one process can hold at a time. Released when dropped or on exit.
 pub struct Claim(HANDLE);
 
+// Safe because a handle belongs to the whole process.
+unsafe impl Send for Claim {}
+
 impl Claim {
     /// Holds the name until the process has ended, when its windows are gone too.
     pub fn keep(self) {
