@@ -27,6 +27,7 @@ Protocol details and test results are in [protocol.md](protocol.md).
   the window is in front.
 - Version 0.5.0 is released and signed (2026-12-21): different button choices for each app.
 - Version 0.6.0 is released and signed (2026-12-21): macros, and safer saving of the button choices.
+- Version 0.7.0 is prepared (2026-12-21): the installer.
 
 ## Next steps (agreed 2026-12-20)
 
@@ -125,7 +126,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 ### 5. App version 3: polish
 
 - [x] Updates from inside the app (2026-12-21, for 0.3.0; see [updates.md](updates.md))
-- [x] Installer (2026-12-21, for the version after 0.6.0; see [installer.md](installer.md))
+- [x] Installer (2026-12-21, for 0.7.0; see [installer.md](installer.md))
 - [ ] Winget listing, once a release contains the installer
 - [ ] Code signing (see "Releases and updates")
 - [ ] M64 Pro support, if someone with that mouse can test it
@@ -203,7 +204,7 @@ How it works, the signing key and the release steps are in [updates.md](updates.
 - **Code signing.** Unsigned programs trigger Windows SmartScreen warnings. SignPath was checked and
   is not possible yet (see below). A paid certificate is the other option.
 - **Winget listing.** Winget would accept OpenM68 unsigned. The installer it needs is built
-  (2026-12-21) and goes into the next release; see [installer.md](installer.md).
+  (2026-12-21) and is part of 0.7.0; see [installer.md](installer.md).
 - **Compatibility.** Newer versions must keep reading the settings backup
   (`original-settings.txt`) and other files in the data folder written by older ones.
 

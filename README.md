@@ -23,8 +23,8 @@ remap its buttons and play macros.
 - Updates itself from GitHub with one click, if you want
 - Undo for the last change, light and dark themes, tray icon, optional start with Windows
 
-It is light: one 10 MB program with nothing to install, about 2 MB of memory in the tray and
-about 6 MB more while the settings window is open.
+It is light: one 10 MB program, about 2 MB of memory in the tray and about 6 MB more while the
+settings window is open.
 
 ## Good to know
 
@@ -85,10 +85,21 @@ menu.
 
 ## Download
 
-Get the zip from the [Releases page](https://github.com/lukgrzeszczuk/openm68/releases),
-unzip it into a folder of your choice and run `openm68.exe`. There is nothing to install.
-Windows SmartScreen may warn about an unknown publisher: choose **More info**, then
-**Run anyway**.
+Get one of these from the [Releases page](https://github.com/lukgrzeszczuk/openm68/releases):
+
+- **`openm68-VERSION-setup.exe`** (recommended) installs OpenM68 for your Windows account and adds it to
+  the Start menu. It needs no administrator rights.
+- **`openm68-VERSION-windows-x64.zip`** needs no installing: unzip it into a folder of your choice and
+  run `openm68.exe`.
+
+Windows SmartScreen may warn about an unknown publisher: choose **More info**, then **Run anyway**.
+
+**Switching from the zip to the installer:** just run the installer. It keeps your settings and button
+choices, and moves "Start with Windows" to the installed copy. Then delete the old folder.
+
+**Removing it:** use **Installed apps** in Windows Settings. It asks whether to keep your data, and
+does not change the mouse. If you use the zip, turn off "Start with Windows", choose **Exit** in the
+tray menu and delete the folder. Your data is in `%APPDATA%\openm68`.
 
 ## Updating
 
@@ -100,12 +111,12 @@ The app contacts only GitHub for this and sends nothing about you or your mouse,
 sees your IP address, as with any download. Updates must be signed by the maintainer, or the app
 refuses them. See [docs/updates.md](docs/updates.md).
 
-**Versions 0.1.0 and 0.2.0 cannot update themselves:** exit OpenM68 from its tray icon, then unzip
-the new version over the old folder.
+**Versions 0.1.0 and 0.2.0 cannot update themselves:** run the installer instead, or exit OpenM68 from
+its tray icon and unzip the new version over the old folder.
 
 ## Using it
 
-Run `openm68.exe`. It opens the settings window and adds an icon to the notification area.
+Open OpenM68 from the Start menu, or run `openm68.exe`. It opens the settings window and adds an icon to the notification area.
 Changes are saved as you make them; there is no Apply button.
 
 `m68ctl.exe` changes the mouse's own settings from the command line, for example `m68ctl status` or
@@ -148,7 +159,7 @@ pushed, and then signed by hand; see [docs/updates.md](docs/updates.md).
 | `src/rate.rs`, `src/bin/m68rate.rs` | Report-rate measurement (Windows Raw Input) |
 | `src/bin/m68remap.rs` | Desktop test of the button remapping, not part of releases |
 | `docs/` | Protocol notes, updates and releases, project plan and design research |
-| `tools/` | Scripts for signing releases, analysis and hardware tests |
+| `tools/` | The installer, and scripts for signing releases, analysis and hardware tests |
 
 ## Safety
 

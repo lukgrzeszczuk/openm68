@@ -1,6 +1,6 @@
 # Installer
 
-Built 2026-12-21, for the version after 0.6.0. The zip stays available for people who prefer it.
+Built 2026-12-21, for 0.7.0. The zip stays available for people who prefer it.
 
 ## What it does
 

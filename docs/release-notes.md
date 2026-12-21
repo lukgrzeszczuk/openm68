@@ -1,16 +1,13 @@
 <!-- Shown as the GitHub release text. Keep each paragraph on one line: GitHub shows every line break in release text. -->
 OpenM68 is a small, unofficial settings app for the Cherry Xtrfy M68 Pro wireless mouse on Windows. It is not made, endorsed or supported by Cherry.
 
-## New in 0.6.0
+## New in 0.7.0
 
-- **Macros.** On the Buttons page, open a button and choose **Record macro...** to record up to 100 keys and shortcuts. One click plays them once, and another click stops them. A macro can also belong to just one app.
-- **Safer saving.** If your button choices cannot be read for a moment, for example because another program has the file open, OpenM68 no longer replaces them. It tells you that the change was not saved. A crash while saving does not damage them either.
+- **An installer.** `openm68-0.7.0-setup.exe` puts OpenM68 in a fixed folder, the Start menu and Windows' list of installed apps, so it can be removed like any other app. It installs only for your Windows account and needs no administrator rights. The zip is still there if you prefer it.
 
-Macros never repeat by themselves, and stop when an app with remapping turned off comes to the front. **Do not record passwords:** macros are saved as readable text on your PC.
+**Already using the zip?** You can keep it: open the App page, choose **Check now** and then **Update**, as before. To switch to the installed version instead, run the installer. It closes OpenM68, keeps your settings, button choices and macros, and makes "Start with Windows" start the installed copy if it was on. Afterwards you can delete the old folder.
 
-Remapping and macros happen on the PC, not in the mouse, so they work only while OpenM68 is running (it can start with Windows). **If you play games:** some do not allow them, so turn remapping off for those under Apps. Many games also still see the original button, so if you do remap in a game, leave that button unassigned there.
-
-**Updating:** from 0.3.0 or later, open the App page, choose **Check now** and then **Update**. Your button choices are kept. Versions 0.1.0 and 0.2.0 cannot update themselves, so install this one by hand (see below).
+Versions 0.1.0 and 0.2.0 cannot update themselves, so use the installer for those.
 
 ## What it does
 
@@ -25,22 +22,21 @@ Remapping and macros happen on the PC, not in the mouse, so they work only while
 
 ## Before you start
 
-- **The mouse's own settings and battery level need the USB cable.** Settings are saved on the mouse and keep working wirelessly. Button remapping does not need the cable.
+- **The mouse's own settings and battery level need the USB cable.** Settings are saved on the mouse and keep working wirelessly. Button remapping and macros do not need the cable, but they work only while OpenM68 is running (it can start with Windows).
+- **If you play games:** some do not allow remapping or macros, so turn remapping off for those under Apps on the Buttons page.
 - Tested with one M68 Pro on firmware 1.10 and 1.17, with Cherry's 8K receiver.
-- The programs are not signed, so Windows SmartScreen may warn about an unknown publisher. Choose **More info**, then **Run anyway**.
+- The installer and programs are not signed, so Windows SmartScreen may warn about an unknown publisher. Choose **More info**, then **Run anyway**.
 
-## Install, or update from 0.1.0 or 0.2.0
+## Install
 
-1. If OpenM68 is running, right-click its tray icon and choose **Exit**.
-2. Download `openm68-0.6.0-windows-x64.zip` and unzip it into a folder of your choice, for example `Documents\OpenM68`. To update, unzip it over the old version's folder. There is no installer.
-3. Run `openm68.exe`.
+**With the installer (recommended):** download `openm68-0.7.0-setup.exe` and run it. To remove OpenM68 later, use **Installed apps** in Windows Settings; it asks whether to keep your data.
 
-"Start with Windows" remembers the program's location, so turn it off before moving the folder, and back on afterwards. Your settings backup from earlier versions keeps working.
+**With the zip:** download `openm68-0.7.0-windows-x64.zip`, unzip it into a folder of your choice and run `openm68.exe`. "Start with Windows" remembers the program's location, so turn it off before moving the folder, and back on afterwards.
 
-To check the download, compare the result of this PowerShell command with `SHA256SUMS.txt`:
+To check a download, compare the result of this PowerShell command with `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\openm68-0.6.0-windows-x64.zip
+Get-FileHash .\openm68-0.7.0-setup.exe
 ```
 
-`m68ctl.exe` changes the same settings from the command line. `THIRD-PARTY-LICENSES.txt` lists the licences of the libraries built into the programs.
+`m68ctl.exe` changes the mouse's own settings from the command line. `THIRD-PARTY-LICENSES.txt` lists the licences of the libraries built into the programs.
