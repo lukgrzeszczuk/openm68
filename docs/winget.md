@@ -45,6 +45,13 @@ Then, as administrator again:
 winget settings --disable LocalManifestFiles
 ```
 
+Windows shows its SmartScreen warning in this test, because the files are local and the installer is
+unsigned: choose **More info**, then **Run anyway**. According to Winget's source code
+(`UpdateInstallerFileMotwIfApplicable`), installs from Microsoft's own list are marked as trusted once
+the checksum matches, so people who use the listing should not see it.
+
+Tested 2026-12-21 with 0.7.0 on Windows 11, over an installed 0.7.0: Winget reported success and the app
+was started again.
 ## Submitting
 
 1. Fork `microsoft/winget-pkgs` and add the folder `manifests\l\lukgrzeszczuk\OpenM68\VERSION` in a new branch.
