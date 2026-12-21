@@ -18,11 +18,11 @@ Protocol details and test results are in [protocol.md](protocol.md).
   level need the cable (see [wireless-research.md](wireless-research.md)).
 - The test mouse and receiver were updated to Cherry's latest firmware on 2026-12-20
   (mouse 1.17, receiver 1.07/1.02), the version the analysis is based on.
-- Version 0.1.0 is released (2026-12-20). Version 0.2.0 is prepared (2026-12-21): battery level,
+- Version 0.1.0 is released (2026-12-20). Version 0.2.0 is released (2026-12-21): battery level,
   MotionSync, polling rates up to 8000 Hz and `m68rate`.
 - Updates from inside the app are built and tested locally (2026-12-21), for version 0.3.0. See
   [updates.md](updates.md).
-- Version 0.3.0 is prepared (2026-12-21), but not tagged or released.
+- Version 0.3.0 is released and signed (2026-12-21). It is the first version that can update itself.
 
 ## Next steps (agreed 2026-12-20)
 
