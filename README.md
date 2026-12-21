@@ -20,8 +20,8 @@ The mouse has no official software; OpenM68 lets you change its saved settings f
 - Updates itself from GitHub with one click, if you want
 - Undo for the last change, light and dark themes, tray icon, optional start with Windows
 
-It is light: one 9 MB program with nothing to install, about 2 MB of memory in the tray and
-about 5 MB more while the settings window is open.
+It is light: one 10 MB program with nothing to install, about 2 MB of memory in the tray and
+about 6 MB more while the settings window is open.
 
 ## Good to know
 
@@ -35,7 +35,8 @@ about 5 MB more while the settings window is open.
   the last reading and when it was taken. It needs mouse firmware 1.17 or later (Cherry's
   updater is on their downloads page): older firmware reports 1-2% whatever the charge.
 - Tested with one M68 Pro on firmware 1.10 and 1.17. The M64 Pro probably works too, but is untested.
-- Windows may warn that the program is from an unknown publisher, because it is not signed.
+- Windows may warn that the program is from an unknown publisher, because it has no Windows
+  code-signing certificate. Updates are checked separately; see [Updating](#updating).
 
 ## Download
 
