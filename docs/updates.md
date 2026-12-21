@@ -117,6 +117,7 @@ update. A blocked update is undone (step 6).
 
 4. Try the programs in `dist\release-0.3.0`, and the installer from the draft ([installer.md](installer.md)).
 5. Publish the draft on GitHub, as the latest release and not as a pre-release.
+6. Once OpenM68 is listed in Winget, submit the new version there too ([winget.md](winget.md)).
 
 **Do not skip step 3.** Without `openm68-update.txt` in the latest release, update checks fail for
 everyone. To withdraw a bad release, delete it or publish a higher version; copies that
