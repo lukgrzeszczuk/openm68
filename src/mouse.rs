@@ -32,6 +32,7 @@ pub fn read_settings(link: &mut impl Link) -> Result<Settings, String> {
         active,
         rate: decode_rate(&link.query(Read::Rate)?),
         scroll_acceleration: link.query(Read::ScrollAcceleration)?[1] != 0,
+        motion_sync: link.query(Read::MotionSync)?[1] != 0,
     };
     settings
         .check()
@@ -49,6 +50,7 @@ pub enum Edit {
     JoinAxes,
     Rate(u16),
     ScrollAcceleration(bool),
+    MotionSync(bool),
     Replace(Settings),
 }
 
@@ -77,6 +79,7 @@ impl Edit {
             Edit::JoinAxes => s.stages.iter_mut().for_each(|stage| stage.y = stage.x),
             Edit::Rate(rate) => s.rate = *rate,
             Edit::ScrollAcceleration(on) => s.scroll_acceleration = *on,
+            Edit::MotionSync(on) => s.motion_sync = *on,
             Edit::Replace(settings) => s = settings.clone(),
             Edit::Use(_) | Edit::AddStage | Edit::RemoveStage(_) => {}
         }
@@ -89,6 +92,9 @@ pub fn changes(current: &Settings, wanted: &Settings) -> Vec<Write> {
     let mut writes = Vec::new();
     if current.scroll_acceleration != wanted.scroll_acceleration {
         writes.push(Write::ScrollAcceleration(wanted.scroll_acceleration));
+    }
+    if current.motion_sync != wanted.motion_sync {
+        writes.push(Write::MotionSync(wanted.motion_sync));
     }
     if current.rate != wanted.rate {
         writes.push(Write::Rate(wanted.rate));
@@ -162,6 +168,7 @@ mod tests {
                 }
                 Read::Rate => r[1..3].copy_from_slice(&self.settings.rate.to_le_bytes()),
                 Read::ScrollAcceleration => r[1] = self.settings.scroll_acceleration as u8,
+                Read::MotionSync => r[1] = self.settings.motion_sync as u8,
                 Read::Battery => r[1] = 97,
             }
             Ok(r)
@@ -175,6 +182,7 @@ mod tests {
                 Write::Rate(r) if !self.ignore_rate => self.settings.rate = *r,
                 Write::Rate(_) => {}
                 Write::ScrollAcceleration(on) => self.settings.scroll_acceleration = *on,
+                Write::MotionSync(on) => self.settings.motion_sync = *on,
             }
             assert!(
                 (self.settings.active as usize) < self.settings.stages.len(),
@@ -190,6 +198,7 @@ mod tests {
             active,
             rate: 1000,
             scroll_acceleration: false,
+            motion_sync: true,
         }
     }
 
@@ -212,6 +221,10 @@ mod tests {
         wanted.rate = 500;
         apply(&mut m, &wanted, |_| Ok(())).unwrap();
         assert_eq!(m.log, [0x26]);
+        let mut wanted = m.settings.clone();
+        wanted.motion_sync = false;
+        assert_eq!(apply(&mut m, &wanted, |_| Ok(())).unwrap(), wanted);
+        assert_eq!(m.log, [0x26, 0x27]);
     }
 
     #[test]

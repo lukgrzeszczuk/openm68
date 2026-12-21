@@ -6,6 +6,7 @@ const USAGE: &str = "Usage:
   m68ctl stage 2             choose the active DPI stage, starting at 1
   m68ctl rate 1000           set the polling rate in Hz
   m68ctl scroll-accel on|off
+  m68ctl motion-sync on|off
   m68ctl restore             restore the settings from before the first change";
 
 #[cfg(windows)]
@@ -18,7 +19,7 @@ fn run() -> Result<(), String> {
     let usage = || USAGE.to_string();
     if !matches!(
         args[..],
-        ["status"] | ["restore"] | ["dpi" | "stage" | "rate" | "scroll-accel", _]
+        ["status"] | ["restore"] | ["dpi" | "stage" | "rate" | "scroll-accel" | "motion-sync", _]
     ) {
         return Err(usage());
     }
@@ -35,13 +36,8 @@ fn run() -> Result<(), String> {
             s.active = n.parse::<u8>().ok().and_then(|n| n.checked_sub(1)).ok_or_else(usage)?
         }
         ["rate", hz] => s.rate = hz.parse().map_err(|_| usage())?,
-        ["scroll-accel", v] => {
-            s.scroll_acceleration = match v {
-                "on" => true,
-                "off" => false,
-                _ => return Err(usage()),
-            }
-        }
+        ["scroll-accel", v] => s.scroll_acceleration = on_off(v).ok_or_else(usage)?,
+        ["motion-sync", v] => s.motion_sync = on_off(v).ok_or_else(usage)?,
         ["restore"] => s = backup::load()?,
         _ => {}
     }
@@ -56,7 +52,17 @@ fn run() -> Result<(), String> {
     }
     println!("Polling rate: {} Hz", s.rate);
     println!("Scroll acceleration: {}", if s.scroll_acceleration { "on" } else { "off" });
+    println!("MotionSync: {}", if s.motion_sync { "on" } else { "off" });
     Ok(())
+}
+
+#[cfg(windows)]
+fn on_off(value: &str) -> Option<bool> {
+    match value {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
 }
 
 #[cfg(not(windows))]

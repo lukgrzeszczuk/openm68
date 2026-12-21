@@ -32,9 +32,9 @@ Offsets are within the 64-byte report.
 | `02` | Firmware version | bytes 1-3 (`1,1,7` = V1.17) |
 | `04` | DPI stages | 1: count, 2: active stage (from 0), from 3: X,Y `u16` pairs |
 | `06` | Polling rate | `u16` Hz at 1 |
-| `07` | Sensor option, exact meaning unknown | 0/1 at 1 |
+| `07` | MotionSync (see "On/off options") | 0/1 at 1 |
 | `08` | Scroll acceleration | 0/1 at 1 |
-| `09` | Unknown on/off option | 0/1 at 1 |
+| `09` | Unused option (see "On/off options") | 0/1 at 1 |
 | `0D` | Stored button entries (see below) | request: index at 1, count at 2 (1-3); reply: 8 bytes each from 1 |
 | `0F` | Battery percentage | 1 |
 
@@ -45,9 +45,9 @@ Offsets are within the 64-byte report.
 | `21` | DPI stages | count (1-8), then X,Y `u16` pairs from byte 2 |
 | `22` | Active DPI stage | index |
 | `26` | Polling rate | `u16` Hz |
-| `27` | Sensor option (see `07`) | 0/1 |
+| `27` | MotionSync | 0/1 |
 | `28` | Scroll acceleration | 0/1 |
-| `29` | Unknown option (see `09`) | 0/1 |
+| `29` | Unused option (see `09`) | 0/1 |
 | `2A` | Stored button entries (see below) | index at 1, count at 2 (1-3), 8 bytes each from 3 |
 
 Settings are saved to flash after a short delay. The firmware does **not**
@@ -116,9 +116,24 @@ matches the defaults, or the command may be missing in that version: the two can
 Remapping therefore has to happen on the PC (see "Open decision: how button remapping
 works" in `plan.md`).
 
+## On/off options
+
+From firmware 1.17 (command table at `0xa2d4`; settings block at `0x200005e0`). The mouse
+uses a PixArt PAW3395 sensor; "bank" is the sensor's register page, chosen with register `0x7F`.
+
+| Offset | Read / write | Meaning | Evidence |
+|---|---|---|---|
+| `+0x30` | `08` / `28` | Scroll acceleration | Tested earlier |
+| `+0x31` | none | Lift-off distance: 0 = 1 mm, 1 = 2 mm | Toggled by an on-device button event (`0x4890`); written to sensor bank `0x0C` register `0x4E` as `0x08` or `0x0A` (`0x9f48`). No USB command. |
+| `+0x34` | `07` / `27` | **MotionSync**, default on | `27` and the on-device toggle (event `0x47`, `0x4968`) both call `0x478c`, which writes sensor bank `0x0D` register `0x48` as `0xDD` (on) or `0xDC` (off) via `0xa15e`; the sensor start-up code (`0x8cd2`) applies it too. The mouse's on/off button combinations are MotionSync and lift-off distance (TechPowerUp review), and lift-off is `+0x31`, so this is MotionSync. The name is inferred, not confirmed by Cherry. |
+| `+0x35` | `09` / `29` | Unused, default on | Only the command handler, the load check (`0x42be`, keeps bit 0) and the defaults (`0x464a`) touch it. |
+| `+0x38` | none | Debounce (8, 11, 14, 17) | Cycled by the DT switch position (`0x48e4`). |
+
+Event `0x48`, next to the two toggles, restores the defaults (`0x44c0`) and saves them.
+
 ## Open questions
-- **Debounce** (stored values 8, 11, 14, 17) and the **sensor mode/lift-off field** are
-  saved on the mouse, but no USB command to change them was found.
+- **Debounce** and **lift-off distance** are saved on the mouse, but have no USB command:
+  only the mouse itself can change them.
 
 ## Hardware log
 
@@ -145,4 +160,6 @@ works" in `plan.md`).
 | 2026-12-20 | Receiver | Cherry's receiver updater (ver 1.07.02) | "Upgrade completed"; `F0` then `F0 01 00 07 66 00 00 00`: USB chip 1.07, radio chip 102 (1.02) |
 | 2026-12-20 | Mouse `046A:0335` | Cherry's mouse updater (1.10 → 1.17) | "Update completed"; `02` reports 1.17; DPI stages, active stage, 500 Hz and scroll acceleration kept |
 | 2026-12-20 | Mouse, firmware 1.17 | `0F` | 97 (`0F 61`), twice; plausible after hours on the cable, unlike 1-2 on 1.10 |
+| 2026-12-21 | Mouse, firmware 1.17 | `07`, `08`, `09` | 1, 0, 1 (`tools/probe/Read-Options.ps1`) |
+| 2026-12-21 | Mouse, firmware 1.17 | `27 00`, then `27 01` | `07` read 0, then 1; repeated with `m68ctl motion-sync off/on` |
 | 2026-12-20 | Mouse, firmware 1.17 | `26` with 2000, 4000, 8000, then 500 Hz | `06` showed each value; restored to 500 |

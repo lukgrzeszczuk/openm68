@@ -54,6 +54,7 @@ export component MainWindow inherits Window {
     in property <[int]> rates: [125, 250, 500, 1000];
     in property <int> rate;
     in property <bool> acceleration;
+    in property <bool> motion-sync;
     in property <int> revision;
     in property <int> invalid-stage: -1;
     in property <int> invalid-axis;
@@ -83,6 +84,7 @@ export component MainWindow inherits Window {
     callback toggle-separate();
     callback set-rate(int);
     callback toggle-acceleration();
+    callback toggle-motion-sync();
     callback undo();
     callback retry();
     callback dismiss();
@@ -236,6 +238,15 @@ export component MainWindow inherits Window {
                             label: "Scroll acceleration";
                             checked: acceleration;
                             activated => { root.toggle-acceleration(); }
+                        }
+                    }
+                    SettingRow {
+                        title: "MotionSync";
+                        note: "Steadier tracking; adds about half a millisecond of delay at 1000 Hz";
+                        Toggle {
+                            label: "MotionSync";
+                            checked: motion-sync;
+                            activated => { root.toggle-motion-sync(); }
                         }
                     }
                     SettingRow {

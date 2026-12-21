@@ -25,6 +25,9 @@ pub struct Settings {
     pub active: u8,
     pub rate: u16,
     pub scroll_acceleration: bool,
+    /// Sensor reads timed to the polling rate (PAW3395 bank 13 register 0x48 bit 0).
+    /// On by default; the mouse's own button combination toggles the same setting.
+    pub motion_sync: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +36,7 @@ pub enum Read {
     Stages,
     Rate,
     ScrollAcceleration,
+    MotionSync,
     /// Reliable from firmware 1.17; 1.10 reports 1-2% whatever the charge.
     Battery,
 }
@@ -43,6 +47,7 @@ pub enum Write {
     Active { index: u8, count: u8 },
     Rate(u16),
     ScrollAcceleration(bool),
+    MotionSync(bool),
 }
 
 impl Read {
@@ -51,6 +56,7 @@ impl Read {
             Read::Version => 0x02,
             Read::Stages => 0x04,
             Read::Rate => 0x06,
+            Read::MotionSync => 0x07,
             Read::ScrollAcceleration => 0x08,
             Read::Battery => 0x0F,
         }
@@ -90,6 +96,10 @@ impl Write {
             }
             Write::ScrollAcceleration(on) => {
                 report[0] = 0x28;
+                report[1] = *on as u8;
+            }
+            Write::MotionSync(on) => {
+                report[0] = 0x27;
                 report[1] = *on as u8;
             }
         }
@@ -212,6 +222,9 @@ mod tests {
         assert_eq!(r[..7], [0x21, 1, 0x90, 0x01, 0x20, 0x03, 0]);
         assert_eq!(Write::Rate(500).encode().unwrap()[..4], [0x26, 0xF4, 0x01, 0]);
         assert_eq!(Write::ScrollAcceleration(true).encode().unwrap()[..3], [0x28, 1, 0]);
+        // Tested on firmware 1.17: 27 00 made 07 read 0, 27 01 made it read 1 again.
+        assert_eq!(Write::MotionSync(false).encode().unwrap()[..3], [0x27, 0, 0]);
+        assert_eq!(Read::MotionSync.encode()[..2], [0x07, 0]);
         assert_eq!(Write::Active { index: 4, count: 8 }.encode().unwrap()[..3], [0x22, 4, 0]);
     }
 
@@ -233,7 +246,7 @@ mod tests {
         assert!(decode_stages(&report(&[4, 1, 0, 0])).is_ok());
         // The receiver's generic "04 01" has one stage of 0 DPI, which fails the check.
         let (stages, active) = decode_stages(&report(&[4, 1])).unwrap();
-        let s = Settings { stages, active, rate: 1000, scroll_acceleration: false };
+        let s = Settings { stages, active, rate: 1000, scroll_acceleration: false, motion_sync: true };
         assert!(s.check().is_err());
         assert!(decode_stages(&report(&[4, 9])).is_err());
         assert!(decode_stages(&report(&[4, 2, 2])).is_err());

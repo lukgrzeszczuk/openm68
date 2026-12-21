@@ -53,11 +53,12 @@ pub fn load() -> Result<Settings, String> {
 pub fn to_text(s: &Settings) -> String {
     let stages: Vec<String> = s.stages.iter().map(|s| format!("{}x{}", s.x, s.y)).collect();
     format!(
-        "stages={}\nactive={}\nrate={}\nscroll_acceleration={}\n",
+        "stages={}\nactive={}\nrate={}\nscroll_acceleration={}\nmotion_sync={}\n",
         stages.join(","),
         s.active,
         s.rate,
-        s.scroll_acceleration as u8
+        s.scroll_acceleration as u8,
+        s.motion_sync as u8
     )
 }
 
@@ -75,14 +76,21 @@ pub fn from_text(text: &str) -> Option<Settings> {
             Some(Stage { x: x.parse().ok()?, y: y.parse().ok()? })
         })
         .collect::<Option<Vec<_>>>()?;
+    let flag = |value: &str| match value {
+        "0" => Some(false),
+        "1" => Some(true),
+        _ => None,
+    };
     let settings = Settings {
         stages,
         active: get("active")?.parse().ok()?,
         rate: get("rate")?.parse().ok()?,
-        scroll_acceleration: match get("scroll_acceleration")? {
-            "0" => false,
-            "1" => true,
-            _ => return None,
+        scroll_acceleration: flag(get("scroll_acceleration")?)?,
+        // Backups saved by OpenM68 0.1 have no MotionSync line: it was then always at
+        // the mouse's default, on, unless changed with the mouse's own buttons.
+        motion_sync: match get("motion_sync") {
+            Some(value) => flag(value)?,
+            None => true,
         },
     };
     settings.check().ok()?;
@@ -100,9 +108,14 @@ mod tests {
             active: 1,
             rate: 1000,
             scroll_acceleration: true,
+            motion_sync: false,
         };
         let text = to_text(&s);
-        assert_eq!(from_text(&text), Some(s));
+        assert_eq!(from_text(&text), Some(s.clone()));
+        assert_eq!(from_text(&text.replace("motion_sync=0", "motion_sync=2")), None);
+        // A backup written before MotionSync was known still loads, with the default.
+        let old = text.replace("motion_sync=0\n", "");
+        assert_eq!(from_text(&old).map(|o| o.motion_sync), Some(true));
         assert_eq!(from_text(&text[..20]), None);
         assert_eq!(from_text(&text.replace("active=1", "active=7")), None);
         assert_eq!(from_text(&text.replace("1000", "12")), None);

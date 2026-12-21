@@ -168,6 +168,14 @@ fn connect(window: &MainWindow, send: &Sender<Command>, draft: &Rc<RefCell<Optio
             }
         }
     });
+    window.on_toggle_motion_sync({
+        let (window, run) = (window.as_weak(), action(|on| Command::Edit(Edit::MotionSync(on != 0))));
+        move || {
+            if let Some(window) = window.upgrade() {
+                run(!window.get_motion_sync() as i32);
+            }
+        }
+    });
     window.on_toggle_separate({
         let (window, send, commit) = (window.as_weak(), send.clone(), commit.clone());
         move || {
@@ -222,11 +230,12 @@ fn summary(s: &Settings) -> String {
         .map(|&Stage { x, y }| if x == y { x.to_string() } else { format!("{x} x {y}") })
         .collect();
     format!(
-        "DPI {} (stage {} in use), {} Hz, scroll acceleration {}",
+        "DPI {} (stage {} in use), {} Hz, scroll acceleration {}, MotionSync {}",
         dpi.join(", "),
         s.active + 1,
         s.rate,
-        if s.scroll_acceleration { "on" } else { "off" }
+        if s.scroll_acceleration { "on" } else { "off" },
+        if s.motion_sync { "on" } else { "off" }
     )
 }
 
@@ -257,6 +266,7 @@ fn show_settings(window: &MainWindow, s: &Settings) {
     window.set_active(s.active as i32);
     window.set_rate(s.rate as i32);
     window.set_acceleration(s.scroll_acceleration);
+    window.set_motion_sync(s.motion_sync);
     // A faster rate chosen on the mouse itself is shown, even though it is not offered.
     let mut rates: Vec<i32> = CABLE_RATES.iter().map(|&r| r as i32).collect();
     if !rates.contains(&(s.rate as i32)) {

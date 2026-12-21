@@ -10,8 +10,10 @@ Protocol details and test results are in [protocol.md](protocol.md).
 
 ## Where we are
 
-- Version, DPI stages, polling rate, scroll acceleration and battery can be read over the cable.
-- The active DPI stage, DPI values, polling rate and scroll acceleration can be changed over the cable.
+- Version, DPI stages, polling rate, scroll acceleration, MotionSync and battery can be read
+  over the cable.
+- The active DPI stage, DPI values, polling rate, scroll acceleration and MotionSync can be
+  changed over the cable.
 - The 8K receiver gives the PC no path to the mouse, so on-mouse settings and the battery
   level need the cable (see [wireless-research.md](wireless-research.md)).
 - The test mouse and receiver were updated to Cherry's latest firmware on 2026-12-20
@@ -31,8 +33,11 @@ Protocol details and test results are in [protocol.md](protocol.md).
 3. **Polling rates above 1000 Hz.** The mouse stores 2000, 4000 and 8000 Hz (tested over the
    cable). Still to do: measure the real report rate over wireless with a small tool that
    counts the mouse's movement reports, then offer the rates in the app.
-4. **The two unknown settings (`07` and `09`).** Change each once over the cable, observe,
-   and restore. Add any that are useful to the app.
+4. **The two unknown settings (`07` and `09`)** (done 2026-12-21, not released yet). `07` is
+   MotionSync, the same setting as the mouse's own button combination; it is now a switch in
+   the app and `m68ctl motion-sync on|off`. `09` is stored but no firmware code uses it, so it
+   is left alone. The lift-off distance turned out to have no USB command (button combination
+   only). See `protocol.md`, "On/off options".
 5. **Version 2: remapping and macros on the PC.** The mouse cannot do this itself (see
    `protocol.md`, "Button entries"), so first decide between a mouse hook and a driver.
 
@@ -45,9 +50,10 @@ Protocol details and test results are in [protocol.md](protocol.md).
 | Mouse | Polling rate, 125-8000 Hz | Tested over cable at 500 and 1000 Hz; 2000-8000 Hz are stored, real wireless rate unmeasured |
 | Mouse | Scroll acceleration | Tested over cable |
 | Mouse | Battery level | In the app (window and tray). Over the cable only; wrong on firmware 1.10 (1-2%), believable on 1.17 (97%) |
-| Mouse | Two unidentified on/off settings | Commands found, purpose unknown |
+| Mouse | MotionSync | In the app; tested over cable (off and back on) |
+| Mouse | Option `09` | Stored, but unused by firmware 1.17; not offered |
 | Mouse | Saved button remapping | Not implemented in firmware 1.17: the entries are stored and saved, but no code uses them |
-| Mouse | Debounce and lift-off | No command found |
+| Mouse | Debounce and lift-off (1/2 mm) | No USB command; changed only on the mouse (switch position DT, button combination) |
 | PC | Button remapping | Feasible, also over wireless |
 | PC | Macros | Feasible, also over wireless |
 | PC | Automatic per-app profiles | Feasible; on-mouse settings change only while on the cable |
