@@ -147,4 +147,5 @@ folder with a non-English letter in its name:
 - [x] A file left behind by an interrupted update was put back at the next start
 - [x] HTTPS and redirects with the real GitHub address
 - [ ] A read-only folder, a lost connection halfway, and the notification seen on screen
-- [ ] A real update from one published release to the next (first possible after 0.3.0)
+- [x] A real update to the published 0.4.0 (2026-12-21), from a local build made after 0.3.0 with the
+      same updater code. All five files matched the release, and the saved buttons were kept
