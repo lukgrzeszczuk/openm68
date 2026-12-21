@@ -18,7 +18,8 @@ Protocol details and test results are in [protocol.md](protocol.md).
   level need the cable (see [wireless-research.md](wireless-research.md)).
 - The test mouse and receiver were updated to Cherry's latest firmware on 2026-12-20
   (mouse 1.17, receiver 1.07/1.02), the version the analysis is based on.
-- Version 0.1.0 is released (2026-12-20).
+- Version 0.1.0 is released (2026-12-20). Version 0.2.0 is prepared (2026-12-21): battery level,
+  MotionSync, polling rates up to 8000 Hz and `m68rate`.
 
 ## Next steps (agreed 2026-12-20)
 
@@ -26,17 +27,17 @@ Protocol details and test results are in [protocol.md](protocol.md).
    The mouse accepts settings over the radio, but the 8K receiver does not pass them on, and
    its radio firmware is signed. Still to do: ask Cherry support about forwarding in the 8K
    receiver and whether a 4K receiver is sold; if one is, support it.
-2. **Battery level in the app** (done 2026-12-21, not released yet). The window shows it next to
+2. **Battery level in the app** (done 2026-12-21, in 0.2.0). The window shows it next to
    the connection while the cable is in, and the last reading otherwise. The tray reads it once
    a minute while the cable is in and the window is closed, and shows it in its tooltip. On
    firmware before 1.17 it is hidden and the App page suggests updating.
-3. **Polling rates above 1000 Hz** (done 2026-12-21, not released yet). `m68rate` counts each
+3. **Polling rates above 1000 Hz** (done 2026-12-21, in 0.2.0). `m68rate` counts each
    mouse's reports through Windows Raw Input. Over the 8K receiver 1000, 2000, 4000 and
    8000 Hz all reach their rate (8000 Hz: about 7,000-7,800 per second). Over the cable the
    mouse reports at most 1000 Hz whatever is set. The window now offers all rates, with a
    note that above 1000 Hz works only wirelessly. Windows 11 limits background programs to
    about 125 reports per second, so `m68rate` must stay in front while it counts.
-4. **The two unknown settings (`07` and `09`)** (done 2026-12-21, not released yet). `07` is
+4. **The two unknown settings (`07` and `09`)** (done 2026-12-21, in 0.2.0). `07` is
    MotionSync, the same setting as the mouse's own button combination; it is now a switch in
    the app and `m68ctl motion-sync on|off`. `09` is stored but no firmware code uses it, so it
    is left alone. The lift-off distance turned out to have no USB command (button combination
@@ -162,8 +163,8 @@ button entries (see `protocol.md`, "Button entries").
   (`tools/licences/`), and creates a **draft** release with a zip and `SHA256SUMS.txt`.
   The draft is checked and then published by hand on GitHub. The release text comes
   from `docs/release-notes.md`, updated for each release.
-- **What people download.** A zip with the two programs, `LICENSE` and
-  `THIRD-PARTY-LICENSES.txt`. No installer.
+- **What people download.** A zip with the programs (`openm68.exe`, `m68ctl.exe` and,
+  from 0.2.0, `m68rate.exe`), `LICENSE` and `THIRD-PARTY-LICENSES.txt`. No installer.
 - **Code signing.** None yet; the README and release notes explain the SmartScreen
   warning.
 - **Updates.** No check in the app. People can use GitHub "Watch → Custom → Releases".
