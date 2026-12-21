@@ -82,7 +82,8 @@ in an app.
 - [x] `m68remap`, choices for each app: switching to an app without remapping lets go of a held key
       and leaves its buttons normal, remapping resumes afterwards, and an app can have its own
 - [x] The Apps list: adding a running app or a program file, changing, switching off and removing
-- [ ] Choices for each app with the real mouse, a Store app and a full-screen game
+- [x] Choices for each app with the real mouse, checked by the user
+- [ ] The same with a Store app, and confirmed in a full-screen game
 - [ ] A real second mouse
 - [ ] Movement at 8000 Hz with the hook running, compared using `m68rate`
 - [ ] A program running as administrator in front
