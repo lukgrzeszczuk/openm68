@@ -73,4 +73,5 @@ was not touched. Test names can be given in `NSIS_OPTIONS` (`NAME`, `TRAY_LOCK`,
 - [x] Another folder, with spaces and a non-English letter
 - [ ] The complete one-click update in an installed copy, with a published release
 - [ ] Windows 10, and an account without administrator rights
-- [ ] The installer made by the release workflow on GitHub
+- [x] The installer made by GitHub for 0.7.0 contains the same files as the zip
+- [ ] Installing with it on a real PC

@@ -27,7 +27,7 @@ Protocol details and test results are in [protocol.md](protocol.md).
   the window is in front.
 - Version 0.5.0 is released and signed (2026-12-21): different button choices for each app.
 - Version 0.6.0 is released and signed (2026-12-21): macros, and safer saving of the button choices.
-- Version 0.7.0 is prepared (2026-12-21): the installer.
+- Version 0.7.0 is released and signed (2026-12-21): the installer.
 
 ## Next steps (agreed 2026-12-20)
 
