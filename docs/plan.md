@@ -198,9 +198,53 @@ How it works, the signing key and the release steps are in [updates.md](updates.
 
 ### Still open, for later versions
 
-- **Code signing.** Unsigned programs trigger Windows SmartScreen warnings. Options
-  to check: free signing for open-source projects (for example SignPath), or a
-  paid certificate.
-- **Installer or winget listing.**
+- **Code signing.** Unsigned programs trigger Windows SmartScreen warnings. SignPath was checked and
+  is not possible yet (see below). A paid certificate is the other option.
+- **Installer and Winget listing.** Winget would accept OpenM68 unsigned; a small installer should
+  come first (see below).
 - **Compatibility.** Newer versions must keep reading the settings backup
   (`original-settings.txt`) and other files in the data folder written by older ones.
+
+### Checked: free signing by SignPath (2026-12-21)
+
+Sources: [conditions](https://signpath.org/terms.html) and [application form](https://signpath.org/apply).
+Signing is free for accepted projects, and Windows then shows SignPath Foundation as the publisher.
+**Do not apply yet.** Two conditions stand in the way:
+
+- **Reputation.** The form requires proof that the project is widely used or trusted. OpenM68 has been
+  public since 2026-12-20 and has almost no users.
+- **Licences.** Every component needs an OSI-approved licence "without commercial dual-licensing".
+  We use Slint under its Royalty-free Licence, which is not one. Slint is also offered under GPLv3 (our
+  own code could stay MIT, but the programs would have to follow the GPL), and is sold commercially
+  too, so ask SignPath whether GPLv3 would be enough.
+
+Also needed: a "Code signing policy" section with SignPath's wording, a privacy statement, two-factor
+login on GitHub and SignPath, the same product name and version in every program, and approval of each
+release by hand. Unknown: whether SignPath supports repositories with SHA-256 object IDs, like ours.
+
+### Checked: Winget (2026-12-21)
+
+Sources: [policies](https://learn.microsoft.com/en-us/windows/package-manager/package/windows-package-manager-policies),
+[validation](https://github.com/microsoft/winget-pkgs/blob/master/doc/Validation.md) and the
+[source for portable apps](https://github.com/microsoft/winget-cli/blob/master/src/AppInstallerCLICore/PortableInstaller.cpp).
+
+- No rule was found that asks for code signing (except for MSIX) or for a minimum number of users.
+  Every package is scanned by several antivirus programs, and one that is flagged is refused.
+- A listing is a pull request to `microsoft/winget-pkgs` from the maintainer's GitHub account, with
+  Microsoft's contributor agreement. Each new version needs another one. Several new packages in
+  December 2026 were merged within a day.
+
+Winget could install today's zip as a "portable" app, but that fits OpenM68 badly:
+
+- Winget makes no Start menu shortcut for portable apps; people would have to type `openm68`.
+- The zip's folder has the version in its name, and Winget replaces that folder when it upgrades.
+  "Start with Windows" would then point to a program that is gone.
+- Winget may start the app through a symbolic link. The app would then probably take the folder of the
+  link for its own, and an update from inside the app would put its files there. Not tested.
+- Winget does not notice updates made inside the app. `RequireExplicitUpgrade` leaves such apps out of
+  `winget upgrade --all`.
+
+**Proposal (not decided):** first make a small installer for the current user, with a fixed folder, a
+Start menu shortcut and an uninstaller that also stops the tray and removes "Start with Windows". The
+folder stays writable, so updates from inside the app keep working; they must also update the
+version shown in Windows' list of installed apps. Then submit that installer to Winget, and keep the zip.
