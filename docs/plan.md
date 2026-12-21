@@ -127,7 +127,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 - [x] Updates from inside the app (2026-12-21, for 0.3.0; see [updates.md](updates.md))
 - [x] Installer (2026-12-21, for 0.7.0; see [installer.md](installer.md))
-- [ ] Winget listing. The files for 0.7.0 are ready (2026-12-21) but not submitted; see [winget.md](winget.md)
+- [ ] Winget listing. Submitted for 0.7.0 (2026-12-21), waiting for Microsoft; see [winget.md](winget.md)
 - [ ] Code signing (see "Releases and updates")
 - [ ] M64 Pro support, if someone with that mouse can test it
 

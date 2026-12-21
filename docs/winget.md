@@ -1,6 +1,7 @@
 # Winget
 
-Prepared 2026-12-21 for 0.7.0, not submitted yet. With a listing in Microsoft's
+Submitted 2026-12-21 for 0.7.0 ([request 513223](https://github.com/microsoft/winget-pkgs/pull/513223)),
+not accepted yet. With a listing in Microsoft's
 [winget-pkgs](https://github.com/microsoft/winget-pkgs), people can install OpenM68 with
 `winget install lukgrzeszczuk.OpenM68`.
 
