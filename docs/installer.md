@@ -74,4 +74,5 @@ was not touched. Test names can be given in `NSIS_OPTIONS` (`NAME`, `TRAY_LOCK`,
 - [ ] The complete one-click update in an installed copy, with a published release
 - [ ] Windows 10, and an account without administrator rights
 - [x] The installer made by GitHub for 0.7.0 contains the same files as the zip
-- [ ] Installing with it on a real PC
+- [x] Installing with it on the maintainer's PC, over a running 0.6.0 from the zip: files, list entry,
+      shortcut and "Start with Windows" are right
