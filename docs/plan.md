@@ -31,8 +31,9 @@ Protocol details and test results are in [protocol.md](protocol.md).
    a minute while the cable is in and the window is closed, and shows it in its tooltip. On
    firmware before 1.17 it is hidden and the App page suggests updating.
 3. **Polling rates above 1000 Hz.** The mouse stores 2000, 4000 and 8000 Hz (tested over the
-   cable). Still to do: measure the real report rate over wireless with a small tool that
-   counts the mouse's movement reports, then offer the rates in the app.
+   cable). The measuring tool is built (2026-12-21): `m68rate` counts each mouse's reports
+   through Windows Raw Input and names the rate it reaches. Still to do: measure 1000, 2000,
+   4000 and 8000 Hz over the wireless receiver, then offer the rates that work in the app.
 4. **The two unknown settings (`07` and `09`)** (done 2026-12-21, not released yet). `07` is
    MotionSync, the same setting as the mouse's own button combination; it is now a switch in
    the app and `m68ctl motion-sync on|off`. `09` is stored but no firmware code uses it, so it

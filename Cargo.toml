@@ -25,6 +25,12 @@ required-features = ["gui"]
 name = "m68ctl"
 path = "src/bin/m68ctl.rs"
 
+# Counts mouse reports per second, to check polling rates over wireless.
+[[bin]]
+name = "m68rate"
+path = "src/bin/m68rate.rs"
+required-features = ["gui"]
+
 # Everything that needs Windows is optional on other systems, so the unit tests
 # can run in the Linux build container.
 [target.'cfg(windows)'.dependencies]
@@ -37,6 +43,7 @@ windows-sys = { version = "0.59", optional = true, features = [
     "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_UI_Input",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
     "Win32_Graphics_Gdi",

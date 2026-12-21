@@ -3,6 +3,7 @@
 pub mod backup;
 pub mod mouse;
 pub mod protocol;
+pub mod rate;
 
 #[cfg(windows)]
 pub mod hid;

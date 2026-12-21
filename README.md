@@ -51,6 +51,11 @@ Changes are saved to the mouse as you make them; there is no Apply button.
 `m68ctl.exe` does the same from the command line, for example `m68ctl status` or
 `m68ctl dpi 400,800,1600`. Run it without arguments to see all commands.
 
+`m68rate.exe` checks how many reports per second the mouse really sends, which tells you
+whether a polling rate works over wireless. Set the rate with the cable (for example
+`m68ctl rate 4000`), unplug it, run `m68rate` and move the mouse in fast circles for 10
+seconds. It only counts what Windows receives and changes nothing.
+
 ## Building
 
 You only need [Docker](https://www.docker.com/). In PowerShell:
@@ -75,6 +80,7 @@ pushed; see "Releases and updates" in [docs/plan.md](docs/plan.md).
 | `src/mouse.rs` | Reading and changing settings safely, with tests |
 | `src/window.rs`, `ui/` | Settings window ([Slint](https://slint.dev)) |
 | `src/tray.rs` | Notification area icon |
+| `src/rate.rs`, `src/bin/m68rate.rs` | Report-rate measurement (Windows Raw Input) |
 | `docs/` | Protocol notes, project plan and design research |
 | `tools/` | Analysis and hardware test scripts used during development |
 

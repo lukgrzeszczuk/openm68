@@ -32,13 +32,13 @@ jobs:
             cargo test --lib --locked &&
             cargo build --release --locked --target x86_64-pc-windows-gnu &&
             mkdir -p dist &&
-            cp /target/x86_64-pc-windows-gnu/release/openm68.exe /target/x86_64-pc-windows-gnu/release/m68ctl.exe dist/ &&
+            cp /target/x86_64-pc-windows-gnu/release/openm68.exe /target/x86_64-pc-windows-gnu/release/m68ctl.exe /target/x86_64-pc-windows-gnu/release/m68rate.exe dist/ &&
             sh tools/licences/make-notices.sh'
       - name: Package
         run: |
           name="openm68-$VERSION-windows-x64"
           mkdir -p "release/$name"
-          cp dist/openm68.exe dist/m68ctl.exe dist/THIRD-PARTY-LICENSES.txt LICENSE "release/$name/"
+          cp dist/openm68.exe dist/m68ctl.exe dist/m68rate.exe dist/THIRD-PARTY-LICENSES.txt LICENSE "release/$name/"
           cd release
           zip -r -9 "$name.zip" "$name"
           sha256sum "$name.zip" > SHA256SUMS.txt

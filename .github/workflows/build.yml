@@ -23,7 +23,7 @@ jobs:
             cargo test --lib &&
             cargo build --release --locked --target x86_64-pc-windows-gnu &&
             mkdir -p dist &&
-            cp /target/x86_64-pc-windows-gnu/release/openm68.exe /target/x86_64-pc-windows-gnu/release/m68ctl.exe dist/'
+            cp /target/x86_64-pc-windows-gnu/release/openm68.exe /target/x86_64-pc-windows-gnu/release/m68ctl.exe /target/x86_64-pc-windows-gnu/release/m68rate.exe dist/'
       - uses: actions/upload-artifact@v7
         with:
           name: openm68-windows
