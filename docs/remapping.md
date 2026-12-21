@@ -37,6 +37,9 @@ about 8000 moves per second. Windows 11, four runs.
   the keys. Windows can remove a slow hook without telling the program, so the app must notice
   and install it again.
 - Install the hook only while there is at least one rule, so nobody else pays for it.
+- Send a shortcut's keys down and up at once, and hold only single keys. The first prototype
+  held Ctrl+C until the button was released; it was used in its own terminal, which stopped the
+  program and left Ctrl down for the whole PC.
 - A release always follows what its press did, so no key stays down (`src/remap.rs`, with tests).
 - Never remap the left button without another left button.
 - Unknown mouse: do nothing.
@@ -50,7 +53,9 @@ about 8000 moves per second. Windows 11, four runs.
 
 ## Still to check
 
-- [ ] Real clicks over the receiver and the cable: `m68remap watch`
+- [x] Real clicks over the receiver (2026-12-21): 6 of 6 events recognised as the M68 Pro without
+      waiting, 0.8% of one core
+- [ ] Real clicks over the cable: `m68remap watch`
 - [ ] A real remap, held keys, and a second mouse left alone: `m68remap run back=ctrl+c`
 - [ ] Movement at 8000 Hz with the hook running, compared using `m68rate`
 - [ ] A program running as administrator in front

@@ -19,7 +19,10 @@ pub struct Rule {
 pub enum Action {
     /// Let Windows handle it as usual.
     Pass,
-    /// Hide it, and press these keys.
+    /// Hide it, and press and release these keys at once. Used for shortcuts such as Ctrl+C,
+    /// so that Ctrl cannot stay down if the program is stopped before the button is released.
+    Tap(Vec<u16>),
+    /// Hide it, and hold this single key until the button is released.
     Press(Vec<u16>),
     /// Hide it, and release these keys, already in release order.
     Release(Vec<u16>),
@@ -51,8 +54,11 @@ impl Remapper {
         }
         match self.rules.iter().find(|r| r.button == button) {
             Some(rule) => {
-                self.held.push(rule.clone());
-                Action::Press(rule.keys.clone())
+                let keys = rule.keys.clone();
+                let tap = keys.len() > 1;
+                // After a tap there is nothing left to release, only the button to hide.
+                self.held.push(Rule { button, keys: if tap { Vec::new() } else { keys.clone() } });
+                if tap { Action::Tap(keys) } else { Action::Press(keys) }
             }
             None => Action::Pass,
         }
@@ -150,11 +156,16 @@ mod tests {
     }
 
     #[test]
-    fn presses_and_releases_in_opposite_order() {
+    fn taps_shortcuts_and_holds_single_keys() {
         let mut r = remapper();
-        assert_eq!(r.handle(Button::Back, true, true), Action::Press(vec![0xA2, 0x43]));
-        assert_eq!(r.handle(Button::Back, false, true), Action::Release(vec![0x43, 0xA2]));
+        assert_eq!(r.handle(Button::Back, true, true), Action::Tap(vec![0xA2, 0x43]));
+        assert!(r.held[0].keys.is_empty());
+        assert_eq!(r.handle(Button::Back, false, true), Action::Release(vec![]));
         assert_eq!(r.handle(Button::Back, false, true), Action::Pass);
+
+        let mut r = Remapper::new(vec![parse_rule("forward=f13").unwrap()]);
+        assert_eq!(r.handle(Button::Forward, true, true), Action::Press(vec![0x7C]));
+        assert_eq!(r.handle(Button::Forward, false, true), Action::Release(vec![0x7C]));
     }
 
     #[test]
@@ -167,11 +178,11 @@ mod tests {
 
     #[test]
     fn never_leaves_a_key_down() {
-        let mut r = remapper();
+        let mut r = Remapper::new(vec![parse_rule("back=shift").unwrap()]);
         r.handle(Button::Back, true, true);
-        assert_eq!(r.handle(Button::Back, false, false), Action::Release(vec![0x43, 0xA2]));
+        assert_eq!(r.handle(Button::Back, false, false), Action::Release(vec![0xA0]));
         r.handle(Button::Back, true, true);
-        assert_eq!(r.release_all(), vec![0x43, 0xA2]);
+        assert_eq!(r.release_all(), vec![0xA0]);
         assert!(r.release_all().is_empty());
     }
 }

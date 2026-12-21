@@ -16,8 +16,10 @@ mod hook {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{channel, Sender};
     use std::time::{Duration, Instant};
+    use std::sync::Mutex;
     use std::{mem, ptr, thread};
     use windows_sys::Win32::Foundation::{FILETIME, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::System::Console::{SetConsoleCtrlHandler, CTRL_BREAK_EVENT, CTRL_C_EVENT};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::Threading::{
         GetCurrentProcess, GetCurrentThread, GetProcessTimes, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
@@ -89,6 +91,19 @@ mod hook {
         static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
     }
     static STOP_MOVES: AtomicBool = AtomicBool::new(false);
+    /// Keys this program holds down right now.
+    static DOWN: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+
+    /// A remapped Ctrl+C must not stop the program. If the window is closed instead, let go
+    /// of any key first.
+    unsafe extern "system" fn on_console(event: u32) -> i32 {
+        if event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT {
+            return 1;
+        }
+        let down = DOWN.lock().map(|d| d.clone()).unwrap_or_default();
+        send_keys(&down, false);
+        0
+    }
 
     pub fn self_test() -> Result<(), String> {
         session(Mode::SelfTest, Vec::new(), 0)
@@ -111,6 +126,10 @@ mod hook {
             }
         });
         let testing = mode == Mode::SelfTest;
+        if mode == Mode::Run {
+            unsafe { SetConsoleCtrlHandler(Some(on_console), 1) };
+            println!("To stop early, close this window. Ctrl+C is ignored, because a button may send it.");
+        }
         STATE.set(Some(State {
             mode,
             remapper: Remapper::new(rules),
@@ -336,6 +355,10 @@ mod hook {
             }
             match s.remapper.handle(button, down, ours) {
                 Action::Pass => false,
+                Action::Tap(keys) => {
+                    let up = keys.iter().rev().copied().collect();
+                    s.keys.send((keys, true)).is_ok() && s.keys.send((up, false)).is_ok()
+                }
                 Action::Press(keys) => s.keys.send((keys, true)).is_ok(),
                 Action::Release(keys) => s.keys.send((keys, false)).is_ok(),
             }
@@ -378,6 +401,11 @@ mod hook {
                 INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } }
             })
             .collect();
+        let mut held = DOWN.lock().unwrap_or_else(|e| e.into_inner());
+        held.retain(|k| !keys.contains(k));
+        if down {
+            held.extend(keys);
+        }
         unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), mem::size_of::<INPUT>() as i32) };
     }
 
