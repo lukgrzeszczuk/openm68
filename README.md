@@ -1,12 +1,13 @@
 # OpenM68
 
 A small, unofficial settings app for the **Cherry Xtrfy M68 Pro** wireless mouse on Windows.
-The mouse has no official software; OpenM68 lets you change its saved settings from the PC.
+The mouse has no official software; OpenM68 lets you change its saved settings from the PC
+and remap its buttons.
 
 > OpenM68 is not made, endorsed or supported by Cherry. Cherry and Xtrfy are trademarks
 > of their owners. Use it at your own risk.
 
-![OpenM68 settings window](docs/images/screenshot.png)
+![The Mouse page, with DPI stages, polling rate and other settings](docs/images/screenshot.png)
 
 ## What it does
 
@@ -15,8 +16,8 @@ The mouse has no official software; OpenM68 lets you change its saved settings f
   the mouse reports at most 1000 Hz)
 - Scroll acceleration on or off
 - MotionSync on or off
-- Remap the wheel, Back and Forward buttons to keys, shortcuts or media keys, also over wireless,
-  with different choices for each app or none in a game
+- [Remap the wheel, Back and Forward buttons](#remapping-buttons), also over wireless, with
+  different choices for each app
 - Shows the mouse's firmware version and battery level (in the window and the tray tooltip)
 - Backs up your original settings before the first change, with a one-click restore
 - Updates itself from GitHub with one click, if you want
@@ -27,12 +28,9 @@ about 6 MB more while the settings window is open.
 
 ## Good to know
 
-- **Settings can only be changed while the mouse is connected by its USB cable.** They are
-  saved on the mouse and keep working wirelessly. The wireless receiver does not pass
+- **The mouse's own settings can only be changed while it is connected by its USB cable.** They
+  are saved on the mouse and keep working wirelessly. Button remapping does not need the cable. The wireless receiver does not pass
   settings to the mouse; see [docs/protocol.md](docs/protocol.md).
-- Button remapping happens on the PC, so it works only while OpenM68 is running. Some games do not
-  allow it, and many still see the original button; switch it off for them under Apps on the
-  Buttons page. See [docs/remapping.md](docs/remapping.md).
 - The switch under the mouse chooses what the mouse's own button adjusts: CPI (pointer speed),
   PR (polling rate) or DT (debounce). Debounce can only be changed there, and so can the
   lift-off distance (1 or 2 mm), which uses one of the mouse's button combinations.
@@ -42,6 +40,27 @@ about 6 MB more while the settings window is open.
 - Tested with one M68 Pro on firmware 1.10 and 1.17. The M64 Pro probably works too, but is untested.
 - Windows may warn that the program is from an unknown publisher, because it has no Windows
   code-signing certificate. Updates are checked separately; see [Updating](#updating).
+
+## Remapping buttons
+
+![The Buttons page, with choices for all apps and for two apps](docs/images/screenshot-buttons.png)
+
+On the **Buttons** page, choose what the wheel button, Back and Forward do: copy, paste, undo,
+media and volume keys, any key or shortcut you record with **Other keys...**, or nothing.
+
+- **Different choices for each app.** Under **Apps**, add a program and change its buttons. The
+  choices switch by themselves when that app is in front.
+- **Games.** Some do not allow remapping. Add the game under **Apps** and turn remapping off for
+  it: OpenM68 then stops watching the mouse buttons while the game is in front. If you do remap in
+  a game, leave the original button unassigned there, because many games still see it.
+- **Only this mouse** is affected, and only while OpenM68 is running, because the PC does the
+  remapping. **Start with Windows** on the App page keeps it running.
+- **To pause it everywhere,** use the switch at the top of the page or **Remap buttons** in the
+  tray menu.
+
+A shortcut is sent once per click; a single key is held for as long as you hold the button. The
+left and right buttons cannot be remapped, and macros are not supported yet. How it works is in
+[docs/remapping.md](docs/remapping.md).
 
 ## Download
 
@@ -66,9 +85,9 @@ the new version over the old folder.
 ## Using it
 
 Run `openm68.exe`. It opens the settings window and adds an icon to the notification area.
-Changes are saved to the mouse as you make them; there is no Apply button.
+Changes are saved as you make them; there is no Apply button.
 
-`m68ctl.exe` does the same from the command line, for example `m68ctl status` or
+`m68ctl.exe` changes the mouse's own settings from the command line, for example `m68ctl status` or
 `m68ctl dpi 400,800,1600`. Run it without arguments to see all commands.
 
 `m68rate.exe` checks how many reports per second the mouse really sends, which tells you
@@ -99,10 +118,12 @@ pushed, and then signed by hand; see [docs/updates.md](docs/updates.md).
 | `src/protocol.rs` | Message formats; only tested commands can be sent, and values are checked |
 | `src/mouse.rs` | Reading and changing settings safely, with tests |
 | `src/window.rs`, `ui/` | Settings window ([Slint](https://slint.dev)) |
-| `src/tray.rs` | Notification area icon |
+| `src/tray.rs` | Notification area icon, which also runs the button remapping |
 | `src/remap.rs`, `src/hook.rs`, `src/apps.rs` | Button remapping (Windows mouse hook and Raw Input), and the app in front |
+| `src/store.rs` | Saving the button choices so that a crash does not damage them |
 | `src/update.rs`, `src/updater.rs` | Finding, checking and installing new versions |
 | `src/rate.rs`, `src/bin/m68rate.rs` | Report-rate measurement (Windows Raw Input) |
+| `src/bin/m68remap.rs` | Desktop test of the button remapping, not part of releases |
 | `docs/` | Protocol notes, updates and releases, project plan and design research |
 | `tools/` | Scripts for signing releases, analysis and hardware tests |
 
