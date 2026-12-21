@@ -61,7 +61,7 @@ about 8000 moves per second. Windows 11, four runs.
       shortcuts are tapped, 100 clicks during about 7000 moves per second, a lost hook is
       replaced, and stopping lets go of held keys
 - [x] The Buttons page: presets, recording a shortcut, Esc, and the off switch
-- [ ] The finished app with the real mouse, over the receiver and the cable
+- [x] The finished app with the real mouse, checked by the user
 - [ ] A real second mouse
 - [ ] Movement at 8000 Hz with the hook running, compared using `m68rate`
 - [ ] A program running as administrator in front
