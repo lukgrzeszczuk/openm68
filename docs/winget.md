@@ -1,9 +1,9 @@
 # Winget
 
-Submitted 2026-12-21 for 0.7.0 ([request 513223](https://github.com/microsoft/winget-pkgs/pull/513223)),
-not accepted yet. With a listing in Microsoft's
-[winget-pkgs](https://github.com/microsoft/winget-pkgs), people can install OpenM68 with
-`winget install lukgrzeszczuk.OpenM68`.
+OpenM68 is listed in Microsoft's [winget-pkgs](https://github.com/microsoft/winget-pkgs) since 2027-01-01,
+starting with 0.7.0 ([request 513223](https://github.com/microsoft/winget-pkgs/pull/513223), submitted
+2026-12-21). People can install it with `winget install lukgrzeszczuk.OpenM68`. Each new version needs its
+own request; see [Submitting](#submitting).
 
 ## The files
 
@@ -53,6 +53,7 @@ the checksum matches, so people who use the listing should not see it.
 
 Tested 2026-12-21 with 0.7.0 on Windows 11, over an installed 0.7.0: Winget reported success and the app
 was started again.
+
 ## Submitting
 
 1. Fork `microsoft/winget-pkgs` and add the folder `manifests\l\lukgrzeszczuk\OpenM68\VERSION` in a new branch.

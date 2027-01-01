@@ -85,14 +85,20 @@ menu.
 
 ## Download
 
-Get one of these from the [Releases page](https://github.com/lukgrzeszczuk/openm68/releases):
+With Winget, in PowerShell or Terminal:
+
+```powershell
+winget install lukgrzeszczuk.OpenM68
+```
+
+Or get one of these from the [Releases page](https://github.com/lukgrzeszczuk/openm68/releases):
 
 - **`openm68-VERSION-setup.exe`** (recommended) installs OpenM68 for your Windows account and adds it to
   the Start menu. It needs no administrator rights.
 - **`openm68-VERSION-windows-x64.zip`** needs no installing: unzip it into a folder of your choice and
   run `openm68.exe`.
 
-Windows SmartScreen may warn about an unknown publisher: choose **More info**, then **Run anyway**.
+For these downloads, Windows SmartScreen may warn about an unknown publisher: choose **More info**, then **Run anyway**.
 
 **Switching from the zip to the installer:** just run the installer. It keeps your settings and button
 choices, and moves "Start with Windows" to the installed copy. Then delete the old folder.

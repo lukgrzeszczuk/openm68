@@ -127,7 +127,7 @@ Design: [design-research.md](design-research.md). Build with `build.ps1` (needs 
 
 - [x] Updates from inside the app (2026-12-21, for 0.3.0; see [updates.md](updates.md))
 - [x] Installer (2026-12-21, for 0.7.0; see [installer.md](installer.md))
-- [ ] Winget listing. Submitted for 0.7.0 (2026-12-21), waiting for Microsoft; see [winget.md](winget.md)
+- [x] Winget listing (2027-01-01, from 0.7.0; see [winget.md](winget.md))
 - [ ] Code signing (see "Releases and updates")
 - [ ] M64 Pro support, if someone with that mouse can test it
 
@@ -203,8 +203,6 @@ How it works, the signing key and the release steps are in [updates.md](updates.
 
 - **Code signing.** Unsigned programs trigger Windows SmartScreen warnings. SignPath was checked and
   is not possible yet (see below). A paid certificate is the other option.
-- **Winget listing.** Winget would accept OpenM68 unsigned. The installer it needs is built
-  (2026-12-21) and is part of 0.7.0; see [installer.md](installer.md).
 - **Compatibility.** Newer versions must keep reading the settings backup
   (`original-settings.txt`) and other files in the data folder written by older ones.
 
